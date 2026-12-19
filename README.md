@@ -31,7 +31,7 @@ Click the **Chroma icon** in your bar → **Set up in terminal** → follow the 
 | **Native Control Panel** | Qt/Quickshell dashboard in your bar: status, theme info, contrast, Doctor, Legend, Enable/Disable, Reload, Uninstall |
 | **Interactive Lessons** | Step-by-step guides built into the README and the **Learn** tab — from "Install your first theme" to "Build a custom plugin" |
 | **Knowunity-Style Library** | A searchable, taggable collection of lessons, snippets, and community themes — parked right in the dashboard |
-| **🎨 Chroma Stylist (AI)** | Detects local AI runtimes (OpenCode, Codex, Claude Code, Oh My Posh, Ollama, LM Studio) and opens a prompt interface. Under the hood: a local AI with a specialized skill to **generate themes, write configs, craft plugins, debug highlighting rules** — no cloud, no API keys |
+| **🎨 Chroma Stylist (AI)** | Detects verified local AI runtimes (Ollama, LM Studio, loopback OpenAI-compatible endpoints) and opens a prompt interface. Under the hood: a local AI with a specialized skill to **generate themes, write configs, craft plugins, debug highlighting rules** — no cloud, no API keys |
 
 ---
 
@@ -149,26 +149,20 @@ Chroma colors what a command **does** while you type — not just syntax.
 
 ### 3. 🎨 Chroma Stylist — Your Local AI Theme Engineer
 
-**The Stylist detects what's callable on your machine:**
+**The Stylist only uses verified loopback runtimes:**
 
 | Runtime | Detection | Use Case |
 |---------|-----------|----------|
-| **OpenCode** | `opencode` in PATH, local provider configured | Full agentic editing, file ops, git |
-| **Codex** | `codex` in PATH | OpenAI Codex CLI, local reasoning |
-| **Claude Code** | `claude` in PATH | Anthropic's coding agent |
-| **Oh My Posh** | `omp` in PATH | Prompt/theme generation |
-| **Ollama** | `ollama` + model pulled | Fully local LLM (llama3.2, qwen2.5-coder, etc.) |
-| **LM Studio** | `lms` or API on 127.0.0.1:1234 | Local model server with UI |
-| **Antigravity** | `antigravity` in PATH | Local agent runtime |
+| **Ollama** | local API on `127.0.0.1:11434` with a model | Fully local LLM (llama3.2, qwen2.5-coder, etc.) |
+| **LM Studio** | local API on `127.0.0.1:1234` with a model | Local model server with UI |
+| **OpenAI-compatible** | local API on `127.0.0.1:8080` with a model | Local vLLM/llama.cpp-style server |
 
-**No runtime?** The Stylist tells you exactly what to install:
+Cloud-capable CLI agents (OpenCode, Codex, Claude Code, Antigravity) are intentionally **not** auto-detected or invoked, because they may send prompts to hosted services.
+
+**No runtime?** Install [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai), then pull/load a model:
 ```bash
-# OpenCode (no account, fully local)
-curl -fsSL https://opencode.ai/install | bash
-
-# Ollama + a coder model
-curl -fsSL https://ollama.com/install.sh | sh
 ollama pull qwen2.5-coder:7b
+ollama serve
 ```
 
 **What the Stylist can do (via specialized local skill):**
@@ -179,7 +173,7 @@ ollama pull qwen2.5-coder:7b
 - 📝 **Write lessons/snippets** for the Library in the Knowunity format
 - 🔄 **Migrate configs** between Omarchy versions
 
-**Privacy:** 100% local. No telemetry. No cloud API keys. Your terminal input never leaves your machine.
+**Privacy:** Local-only by construction. The Stylist talks only to loopback (`127.0.0.1`/`localhost`) Ollama, LM Studio or OpenAI-compatible endpoints — no telemetry, no cloud API keys, no cloud CLI delegation. Your prompt never leaves your machine.
 
 ---
 
@@ -343,7 +337,7 @@ bash tests/run.bash
 
 ## Roadmap (v0.5 → v1.0)
 
-- [ ] **Chroma Stylist v1** — local AI runtime detection + prompt interface (OpenCode, Ollama, LM Studio, Codex, Claude Code)
+- [ ] **Chroma Stylist v1** — local AI runtime detection + prompt interface (Ollama, LM Studio, loopback OpenAI-compatible endpoints)
 - [ ] **Knowunity Library UI** — searchable lessons/snippets in ControlView Learn tab
 - [ ] **Lesson Progress** — local completion tracking, "next lesson" suggestions
 - [ ] **Theme Gallery** — browse/install community themes from the panel

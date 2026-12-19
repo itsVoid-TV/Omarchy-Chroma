@@ -58,9 +58,8 @@ Keep it concise. Short status lines, then plan, then questions, then commands.
 - **Always** create backups before editing files (`cp file file.bak.$(date +%s)`)
 - **Show** a dry-run diff before applying (`diff -u old new` or show proposed content)
 - **Prefer** `~/.config` and `~/.bashrc` — never touch `/usr/share/omarchy`
-- If a local AI runtime is unavailable, tell the user to install OpenCode (no account required):
-  `curl -fsSL https://opencode.ai/install | bash`
-- For fully local LLMs, suggest Ollama: `curl -fsSL https://ollama.com/install.sh | sh && ollama pull qwen2.5-coder:7b`
+- The Stylist only connects to verified loopback endpoints (Ollama, LM Studio, or a local OpenAI-compatible server). Never suggest cloud API keys, cloud endpoints, or cloud-backed CLI agents.
+- If a local AI runtime is unavailable, suggest installing Ollama from https://ollama.com or LM Studio from https://lmstudio.ai, pulling a model (for example `ollama pull qwen2.5-coder:7b`), and starting the local server.
 
 ## Chroma-Specific Knowledge
 

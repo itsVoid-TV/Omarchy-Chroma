@@ -17,6 +17,25 @@ and `manual-setup`; Bash setup remains an explicit terminal action. New commits
 do not inherit approval of that snapshot. Native Omarchy/Wayland acceptance
 remains open.
 
+## Revision 0.5.1
+
+The maintainer review of `131f9cee52aa5d840b753fdbdd3bc1c7d224f3c2`
+(issue #15854) found five blockers; this revision addresses them:
+
+- The AI Stylist now detects only verified loopback runtimes (Ollama, LM Studio,
+  local OpenAI-compatible endpoints). Cloud-capable CLI agents are no longer
+  auto-detected or invoked, and documentation no longer advertises them as
+  local.
+- The ControlView AI Stylist button routes through `scripts/chroma-control ai`
+  rather than passing the Bash wrapper to Python.
+- `chroma-ai-agent.py --interactive` prompts for an initial request when none
+  is supplied, so the helper launch path no longer exits immediately.
+- The detector's `done`/`fi` syntax error is gone; the broken Oh My Posh branch
+  was removed with the local-only restriction.
+- The README still explicitly documents that Bash integration requires the
+  separate terminal setup and explicit `y` confirmation. The catalog's
+  existing manual-installation note remains necessary and accurate.
+
 ## Revision 0.4.3
 
 The maintainer found that the mandatory pinned ble.sh download still lacked a

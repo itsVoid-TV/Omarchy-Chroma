@@ -87,6 +87,28 @@ class PluginTests(unittest.TestCase):
         self.assertNotIn("ENV", spawn.call_args.kwargs["env"])
         self.assertTrue(spawn.call_args.kwargs["start_new_session"])
 
+    def test_ai_launcher_uses_interactive_agent_without_shell_env(self):
+        launcher = "/usr/bin/omarchy-launch-terminal"
+        process = MagicMock()
+        process.wait.side_effect = subprocess.TimeoutExpired([launcher], 0.25)
+        with patch.object(bridge.shutil, "which", return_value=launcher), \
+                patch.object(bridge.subprocess, "Popen", return_value=process) as spawn, \
+                patch.dict(os.environ, {"BASH_ENV": "/do-not-source", "ENV": "/do-not-source"}):
+            self.assertIn("terminal", bridge.open_ai_stylist())
+        argv = spawn.call_args.args[0]
+        self.assertEqual(argv, [launcher, bridge.sys.executable,
+                                str(ROOT / "scripts/chroma-ai-agent.py"), "--interactive"])
+        self.assertNotIn("BASH_ENV", spawn.call_args.kwargs["env"])
+        self.assertNotIn("ENV", spawn.call_args.kwargs["env"])
+        self.assertTrue(spawn.call_args.kwargs["start_new_session"])
+
+    def test_backend_routes_ai_through_helper(self):
+        backend = (ROOT / "Backend.qml").read_text(encoding="utf-8")
+        self.assertNotIn('["python3", aiScript]', backend)
+        self.assertNotIn('scripts/chroma-ai"', backend)
+        self.assertIn('var argv = ["python3", root.helper, name]', backend)
+        self.assertIn('["status", "installer", "ai"]', backend)
+
     def test_installer_launcher_fallback_and_failure(self):
         with patch.object(bridge.shutil, "which", return_value=None):
             with self.assertRaisesRegex(RuntimeError, "No terminal launcher"):

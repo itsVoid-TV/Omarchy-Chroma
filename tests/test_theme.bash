@@ -172,7 +172,7 @@ else
 fi
 
 saved_home=$HOME
-saved_xdg_state=$XDG_STATE_HOME
+saved_xdg_state=${XDG_STATE_HOME-}
 HOME=$state/home
 XDG_STATE_HOME=$HOME/.local/state
 mkdir -p "$XDG_STATE_HOME/omarchy/current/theme"
@@ -185,7 +185,11 @@ expect_equal 'current Omarchy state path is discovered automatically' \
 expect_equal 'auto-discovered black theme stays readable' \
   "${CHROMA_STYLES[install]}" 'fg=#cecece,bold'
 HOME=$saved_home
-XDG_STATE_HOME=$saved_xdg_state
+if [[ -n $saved_xdg_state ]]; then
+  XDG_STATE_HOME=$saved_xdg_state
+else
+  unset XDG_STATE_HOME
+fi
 
 reset_theme
 CHROMA_THEME_FILE=$fixtures/vantablack/colors.toml

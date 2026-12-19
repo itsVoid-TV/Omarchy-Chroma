@@ -8,9 +8,10 @@ Button {
   property color accent: "#a970ff"
   property color accentHover: "#b88aff"
   property color accentPressed: "#8b55e6"
+  property color focusRing: accent
   property color error: "#f87171"
   property color errorHover: "#ff9494"
-  property color disabledOpacity: 0.38
+  property real disabledOpacity: 0.38
   property bool emphasized: false
   property bool destructive: false
   property int minTouchTarget: 44
@@ -47,8 +48,10 @@ Button {
               ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
               : Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.12))
           : (root.hovered && root.enabled
-              ? (root.destructive ? Qt.rgba(root.error.r, root.error.g, root.error.b, 0.12) : Qt.rgba(root.accentHover.r, root.accentHover.g, root.accentHover.b, 0.12))
-              : root.surface))
+              ? (root.destructive ? Qt.rgba(root.error.r, root.error.g, root.error.b, 0.12) : Qt.rgba(root.accentHover.r, root.accentHover.g, root.accentHover.b, root.emphasized ? 0.18 : 0.12))
+              : (root.emphasized && root.enabled
+                  ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.14)
+                  : root.surface)))
     border.width: root.activeFocus ? 2 : (root.emphasized || root.destructive ? 1.5 : 1)
     border.color: root.activeFocus
       ? root.focusRing
