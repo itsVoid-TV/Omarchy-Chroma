@@ -14,6 +14,8 @@ for file in \
   "$root/lib/theme.bash" \
   "$root/scripts/palette.bash" \
   "$root/scripts/doctor.rc" \
+  "$root/scripts/chroma-ai" \
+  "$root/scripts/detect-local-ai.sh" \
   "$root/tests/test_config.bash" \
   "$root/tests/test_parser.bash" \
   "$root/tests/test_theme.bash" \
@@ -27,6 +29,7 @@ bash "$root/tests/test_parser.bash"
 bash "$root/tests/test_theme.bash"
 bash "$root/tests/test_install.bash"
 python3 "$root/tests/test_plugin.py"
+python3 "$root/tests/test_ai_stylist.py"
 python3 "$root/tests/test_setup.py"
 python3 "$root/tests/test_local_install.py"
 python3 "$root/tests/test_blesh_download.py"

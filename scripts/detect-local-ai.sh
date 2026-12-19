@@ -1,51 +1,39 @@
 #!/usr/bin/env bash
-# Detect a locally available AI runtime for the Omarchy Chroma Stylist.
+# Detect a locally running AI runtime for the Omarchy Chroma Stylist.
+# Only loopback HTTP endpoints are detected. Cloud-capable CLI agents
+# (OpenCode, Codex, Claude Code, Antigravity) are intentionally not treated
+# as local runtimes. Only the three loopback APIs below are checked.
 # Prints the first available runtime on stdout and exits 0, or exits 1 if none.
-# Output format: runtime[:extra_info]
-# Examples: opencode, codex, claude, ollama, lmstudio, antigravity, openai-compatible:http://127.0.0.1:11434
+# Output format: ollama | lmstudio | openai-compatible:http://127.0.0.1:8080
 set -euo pipefail
 
-# CLI runtimes that handle their own interaction
-for candidate in opencode codex claude antigravity; do
-  if command -v "$candidate" >/dev/null 2>&1; then
-    printf '%s\n' "$candidate"
-    exit 0
-  fi
-done
+has_local_model() {
+  local url=$1 key=$2 body
+  body=$(curl --noproxy '*' -fsS --max-time 2 --max-filesize 65536 "$url" 2>/dev/null) || return 1
+  python3 -c 'import json, sys
+try:
+    models = json.load(sys.stdin).get(sys.argv[1], [])
+    valid = isinstance(models, list) and any(isinstance(model, dict) and isinstance(model.get(sys.argv[2]), str) and model[sys.argv[2]] for model in models)
+except (ValueError, AttributeError):
+    valid = False
+sys.exit(0 if valid else 1)' "${key%%:*}" "${key#*:}" <<<"$body"
+}
 
-# Oh My Posh (for prompt/theme generation)
-if command -v omp >/dev/null 2>&1; then
-  printf 'ohmyposh\n'
+# Ollama - local API with at least one model
+if has_local_model "http://127.0.0.1:11434/api/tags" 'models:name'; then
+  printf 'ollama\n'
   exit 0
-done
-
-# Ollama - check for running server and at least one model
-if command -v ollama >/dev/null 2>&1; then
-  if curl -fsS --max-time 2 "http://127.0.0.1:11434/api/tags" 2>/dev/null | grep -q '"models"'; then
-    printf 'ollama\n'
-    exit 0
-  fi
 fi
 
-# LM Studio - check local API
-if curl -fsS --max-time 2 "http://127.0.0.1:1234/v1/models" 2>/dev/null | grep -q '"data"'; then
+# LM Studio - local OpenAI-compatible API with at least one model
+if has_local_model "http://127.0.0.1:1234/v1/models" 'data:id'; then
   printf 'lmstudio\n'
   exit 0
 fi
 
-# Generic OpenAI-compatible endpoints (Ollama API, LM Studio, local vLLM, etc.)
-if curl -fsS --max-time 2 "http://127.0.0.1:11434/api/tags" 2>/dev/null | grep -q '"models"'; then
-  printf 'openai-compatible:http://127.0.0.1:11434\n'
-  exit 0
-fi
-
-if curl -fsS --max-time 2 "http://127.0.0.1:8080/v1/models" 2>/dev/null | grep -q '"data"'; then
+# Generic OpenAI-compatible endpoint on loopback
+if has_local_model "http://127.0.0.1:8080/v1/models" 'data:id'; then
   printf 'openai-compatible:http://127.0.0.1:8080\n'
-  exit 0
-fi
-
-if curl -fsS --max-time 2 "http://127.0.0.1:1234/v1/models" 2>/dev/null | grep -q '"data"'; then
-  printf 'openai-compatible:http://127.0.0.1:1234\n'
   exit 0
 fi
 

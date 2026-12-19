@@ -38,21 +38,9 @@ Item {
       }
       root.output = "";
     }
-    if (name === "ai") {
-      // AI Stylist launches a terminal directly, not through the helper
-      var launcher = "omarchy-launch-terminal";
-      var which = Qt.openUrlExternally("file:///usr/bin/which"); // dummy to trigger which lookup
-      // Use Python to find launcher and launch
-      var aiScript = decodeURIComponent(
-        Qt.resolvedUrl("scripts/chroma-ai").toString().replace(/^file:\/\//, ""));
-      var argv = ["python3", aiScript];
-      if (confirmed) argv.push("--confirm");
-      runner.command = argv;
-    } else {
-      var argv = ["python3", root.helper, name];
-      if (confirmed || name === "reload") argv.push("--confirm");
-      runner.command = argv;
-    }
+    var argv = ["python3", root.helper, name];
+    if (confirmed || name === "reload") argv.push("--confirm");
+    runner.command = argv;
     watchdog.interval = 30000;
     watchdog.restart();
     runner.running = true;
@@ -67,7 +55,7 @@ Item {
       if (!Model.validReply(reply)) throw new Error("Invalid helper response");
       if (reply.data) {
         // Cheap background checks must not discard the last palette inspection.
-        if (["status", "installer"].indexOf(root.action) >= 0 && root.snapshot.palette) {
+        if (["status", "installer", "ai"].indexOf(root.action) >= 0 && root.snapshot.palette) {
           reply.data.palette = root.snapshot.palette;
           reply.data.legend = root.snapshot.legend;
           reply.data.paletteError = root.snapshot.paletteError;

@@ -1,20 +1,44 @@
 #!/usr/bin/env python3
 """Omarchy Chroma AI Stylist agent (v2).
 
-Interactive loop: plan -> ask -> dry-run -> apply, using a local OpenAI-compatible
-endpoint (ollama, LM Studio, or any local server). For opencode/codex/claude/antigravity
-runtimes, falls back to delegation through the runtime CLI.
+Interactive loop: plan -> ask -> dry-run -> apply, using a verified local
+OpenAI-compatible endpoint on loopback (Ollama, LM Studio, or another local
+server). Cloud-capable CLI agents are never invoked by this helper.
 """
 import json
 import os
 import subprocess
 import sys
+import urllib.error
+import urllib.parse
 import urllib.request
-import shlex
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROMPT_FILE = os.path.join(SCRIPT_DIR, "ai-stylist-prompt.md")
 DETECT = os.path.join(SCRIPT_DIR, "detect-local-ai.sh")
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow a local server's redirect to a remote endpoint."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+# Ignore proxy environment variables and refuse redirects on every AI request.
+LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+
+
+def is_loopback_url(url):
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except ValueError:
+        return False
+    return (parsed.scheme in ("http", "https")
+            and parsed.hostname in LOCAL_HOSTS
+            and parsed.username is None
+            and parsed.password is None)
 
 
 def detect_runtime():
@@ -34,19 +58,21 @@ def load_prompt():
 
 
 def call_openai(base_url, messages, model="local"):
+    if not is_loopback_url(base_url):
+        raise ValueError("Refusing non-loopback AI endpoint: " + base_url)
     url = base_url.rstrip("/") + "/v1/chat/completions"
     data = {"model": model, "messages": messages, "temperature": 0.2}
     req = urllib.request.Request(
         url, data=json.dumps(data).encode(), headers={"Content-Type": "application/json"}
     )
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with LOCAL_OPENER.open(req, timeout=120) as r:
         obj = json.load(r)
     return obj["choices"][0]["message"]["content"]
 
 
 def pick_ollama_model():
     try:
-        with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=5) as r:
+        with LOCAL_OPENER.open("http://127.0.0.1:11434/api/tags", timeout=5) as r:
             obj = json.load(r)
         models = [m.get("name") for m in obj.get("models", []) if m.get("name")]
         # Prefer coder models
@@ -61,7 +87,7 @@ def pick_ollama_model():
 
 def pick_lmstudio_model():
     try:
-        with urllib.request.urlopen("http://127.0.0.1:1234/v1/models", timeout=5) as r:
+        with LOCAL_OPENER.open("http://127.0.0.1:1234/v1/models", timeout=5) as r:
             obj = json.load(r)
         models = [m.get("id") for m in obj.get("data", []) if m.get("id")]
         return models[0] if models else None
@@ -75,7 +101,7 @@ def call_ollama(messages, model):
     req = urllib.request.Request(
         url, data=json.dumps(data).encode(), headers={"Content-Type": "application/json"}
     )
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with LOCAL_OPENER.open(req, timeout=120) as r:
         obj = json.load(r)
     return obj["message"]["content"]
 
@@ -86,7 +112,7 @@ def call_lmstudio(messages, model):
     req = urllib.request.Request(
         url, data=json.dumps(data).encode(), headers={"Content-Type": "application/json"}
     )
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with LOCAL_OPENER.open(req, timeout=120) as r:
         obj = json.load(r)
     return obj["choices"][0]["message"]["content"]
 
@@ -95,7 +121,10 @@ def run_commands(commands):
     print("\n--- Proposed commands (dry run) ---")
     for c in commands:
         print("  " + c)
-    ans = input("\nApply these? [y/N] ").strip().lower()
+    try:
+        ans = input("\nApply these? [y/N] ").strip().lower()
+    except EOFError:
+        ans = ""
     if ans != "y":
         print("Skipped.")
         return
@@ -124,76 +153,41 @@ def extract_commands(text):
     return commands
 
 
+def print_usage():
+    print("Usage: chroma-ai \"your styling request\"")
+    print("       chroma-ai --interactive [\"initial request\"]")
+
+
 def main():
     if len(sys.argv) < 2:
-        print("Usage: chroma ai \"your styling request\"")
-        print("       chroma ai --interactive   # start interactive chat")
+        print_usage()
         sys.exit(2)
 
-    interactive = False
-    if sys.argv[1] == "--interactive":
-        interactive = True
-        if len(sys.argv) < 3:
-            print("Usage: chroma ai --interactive \"initial request\"")
-            sys.exit(2)
-        request = " ".join(sys.argv[2:])
-    else:
-        request = " ".join(sys.argv[1:])
+    interactive = sys.argv[1] == "--interactive"
+    args = sys.argv[2:] if interactive else sys.argv[1:]
+    request = " ".join(args).strip()
+    if not request and not interactive:
+        print_usage()
+        sys.exit(2)
 
     runtime = detect_runtime()
     if not runtime:
         print("No local AI runtime found.\n")
-        print("Install OpenCode (no account required, fully local):")
-        print("  curl -fsSL https://opencode.ai/install | bash")
-        print("\nOr install Ollama + a coder model:")
-        print("  curl -fsSL https://ollama.com/install.sh | sh")
+        print("Start Ollama (https://ollama.com) or LM Studio (https://lmstudio.ai) with a model,")
+        print("or configure a local OpenAI-compatible server on 127.0.0.1:8080.")
+        print("\nOllama example:")
         print("  ollama pull qwen2.5-coder:7b")
+        print("  ollama serve")
         sys.exit(1)
 
-    print(f"Omarchy Chroma AI Stylist — runtime: {runtime}")
-    print(f"Request: {request}\n")
-
-    # Delegate to CLI runtimes that handle their own interaction
-    if runtime in ("opencode", "antigravity", "codex", "claude"):
-        system = load_prompt()
-        full = system + "\n\nUser request: " + request
-        if runtime == "opencode":
-            # Resolve a LOCAL provider/model; do not assume OpenCode is local.
-            try:
-                models_out = subprocess.check_output(
-                    ["opencode", "models"], stderr=subprocess.DEVNULL, text=True
-                )
-            except Exception:
-                models_out = ""
-            local_model = None
-            for line in models_out.splitlines():
-                line = line.strip()
-                if any(k in line.lower() for k in ("ollama", "lmstudio", "local", "localhost")):
-                    local_model = line
-                    break
-            if not local_model:
-                print("OpenCode has no local provider configured.")
-                print("Install Ollama or configure a local provider, then retry.")
-                print("  curl -fsSL https://ollama.com/install.sh | sh")
-                sys.exit(1)
-            cmd = ["opencode", "run", "--auto", "--model", local_model, full]
-        else:
-            cmd = [runtime, full]
-        subprocess.run(cmd)
-        return
-
-    # Oh My Posh - delegate for prompt/theme generation
-    if runtime == "ohmyposh":
-        system = load_prompt()
-        full = system + "\n\nUser request: " + request
-        # omp doesn't have a direct chat mode, so we use openai-compatible path
-        # but we can suggest omp commands
-        print("Oh My Posh detected. For prompt/theme generation, I'll use the local LLM path.")
-        print("You can also run 'omp config' or 'omp theme' directly.\n")
-
-    # OpenAI-compatible path (Ollama, LM Studio, generic)
-    base_url = None
-    api_type = "openai"  # "openai", "ollama", "lmstudio"
+    if not request:
+        try:
+            request = input("Your styling request (or 'done' to finish): ").strip()
+        except EOFError:
+            request = ""
+        if request.lower() in ("", "done", "exit", "quit"):
+            print("No styling request provided.")
+            sys.exit(2)
 
     if runtime == "ollama":
         base_url = "http://127.0.0.1:11434"
@@ -204,9 +198,16 @@ def main():
     elif runtime.startswith("openai-compatible:"):
         base_url = runtime.split(":", 1)[1]
         api_type = "openai"
+        if not is_loopback_url(base_url):
+            print(f"Refusing non-loopback AI endpoint: {base_url}")
+            sys.exit(1)
     else:
         print(f"Unsupported runtime: {runtime}")
+        print("The Chroma Stylist only uses verified loopback AI endpoints.")
         sys.exit(1)
+
+    print(f"Omarchy Chroma AI Stylist — runtime: {runtime}")
+    print(f"Request: {request}\n")
 
     system = load_prompt()
     messages = [
@@ -229,9 +230,9 @@ def main():
                     sys.exit(1)
                 reply = call_lmstudio(messages, model)
             else:
-                # Generic OpenAI-compatible
+                # Generic OpenAI-compatible endpoint (already verified as loopback)
                 try:
-                    with urllib.request.urlopen(base_url.rstrip("/") + "/v1/models", timeout=5) as r:
+                    with LOCAL_OPENER.open(base_url.rstrip("/") + "/v1/models", timeout=5) as r:
                         obj = json.load(r)
                     model = obj["data"][0]["id"] if obj.get("data") else "local"
                 except Exception:
@@ -261,7 +262,10 @@ def main():
         if not interactive:
             break
 
-        user_input = input("You (or 'done' to finish): ").strip()
+        try:
+            user_input = input("You (or 'done' to finish): ").strip()
+        except EOFError:
+            break
         if user_input.lower() in ("done", "exit", "quit", ""):
             break
         messages.append({"role": "user", "content": user_input})

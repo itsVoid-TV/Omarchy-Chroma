@@ -18,7 +18,7 @@ FocusScope {
   property color success: "#4ade80"
   property color warning: "#fbbf24"
   property color error: "#f87171"
-  property color border: Qt.rgba("#eeeeee", 0.12)
+  property color border: withAlpha(root.ink, 0.12)
   property color focusRing: "#a970ff"
   property string fontFamily: "sans-serif"
   property int fontSize: 13
@@ -32,6 +32,11 @@ FocusScope {
   readonly property var paletteInfo: snapshot.palette || ({})
   signal requested(string action, bool confirmed)
   signal closeRequested()
+
+  function withAlpha(colorValue, opacity) {
+    var value = Qt.darker(colorValue, 1.0);
+    return Qt.rgba(value.r, value.g, value.b, opacity);
+  }
 
   onSnapshotChanged: {
     root.maybeShowBtwHint();
@@ -170,8 +175,12 @@ FocusScope {
     root.requested(action, true);
   }
 
+  Keys.priority: Keys.BeforeItem
   Keys.onEscapePressed: function(event) {
-    if (root.pendingAction) root.pendingAction = "";
+    if (root.pendingAction) {
+      root.pendingAction = "";
+      root.forceActiveFocus();
+    }
     else if (root.showLegend) root.showLegend = false;
     else if (root.showLearn) root.showLearn = false;
     else if (root.showBtw) root.dismissBtwHint();
@@ -207,27 +216,37 @@ FocusScope {
       Layout.bottomMargin: 16
 
       // Header
-      ColumnLayout {
+      RowLayout {
         Layout.fillWidth: true
-        spacing: 4
-        Text {
-          Layout.fillWidth: true
-          text: "CHROMA STUDIO"
-          textFormat: Text.PlainText
-          color: root.ink
-          font.family: root.fontFamily
-          font.pixelSize: root.fontSize + 10
-          font.bold: true
-          font.weight: Font.ExtraBold
+        spacing: 12
+        BrandMark {
+          Layout.preferredWidth: 34
+          Layout.preferredHeight: 34
+          foreground: root.ink
+          surface: root.surface
+          violet: root.accent
         }
-        Text {
+        ColumnLayout {
           Layout.fillWidth: true
-          text: "Styling centre for Omarchy — highlighting, themes, lessons & AI"
-          textFormat: Text.PlainText
-          color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.65)
-          font.family: root.fontFamily
-          font.pixelSize: root.fontSize
-          wrapMode: Text.WordWrap
+          spacing: 2
+          Text {
+            Layout.fillWidth: true
+            text: "Chroma Studio"
+            textFormat: Text.PlainText
+            color: root.ink
+            font.family: root.fontFamily
+            font.pixelSize: root.fontSize + 8
+            font.weight: Font.DemiBold
+          }
+          Text {
+            Layout.fillWidth: true
+            text: "Terminal colors, themes and local AI for Omarchy."
+            textFormat: Text.PlainText
+            color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.65)
+            font.family: root.fontFamily
+            font.pixelSize: root.fontSize
+            wrapMode: Text.WordWrap
+          }
         }
       }
 
@@ -242,62 +261,103 @@ FocusScope {
         wrapMode: Text.WordWrap
       }
 
-      // Status Card
+      // Status and the actual semantic palette
       Rectangle {
         Layout.fillWidth: true
-        implicitHeight: statusColumn.implicitHeight + 24
-        radius: 8
-        color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.05)
+        implicitHeight: statusColumn.implicitHeight + 28
+        radius: 10
+        color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.045)
         border { color: root.border; width: 1 }
         ColumnLayout {
           id: statusColumn
-          anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
-          spacing: 8
+          anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
+          spacing: 12
           RowLayout {
             Layout.fillWidth: true
-            Text {
-              Layout.fillWidth: true
-              text: Model.statusLabel(root.snapshot)
-              textFormat: Text.PlainText
-              color: root.ink
-              font { family: root.fontFamily; pixelSize: root.fontSize + 2; bold: true }
-              wrapMode: Text.WordWrap
-            }
-            // Status indicator
             Rectangle {
               Layout.preferredWidth: 8
               Layout.preferredHeight: 8
               Layout.alignment: Qt.AlignVCenter
               radius: 4
               color: root.snapshot.enabled ? root.success : (root.snapshot.paused ? root.warning : root.error)
-              visible: root.snapshot.installed
+              visible: root.snapshot.installed === true
+            }
+            Text {
+              Layout.fillWidth: true
+              text: Model.statusLabel(root.snapshot)
+              textFormat: Text.PlainText
+              color: root.ink
+              font { family: root.fontFamily; pixelSize: root.fontSize + 2; weight: Font.DemiBold }
+              wrapMode: Text.WordWrap
+            }
+          }
+          RowLayout {
+            objectName: "palette-strip"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 6
+            spacing: 3
+            visible: (root.snapshot.legend || []).length > 0
+            Repeater {
+              model: root.snapshot.legend || []
+              Rectangle {
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.preferredHeight: 6
+                radius: 3
+                color: modelData.color || root.accent
+              }
+            }
+          }
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 20
+            ColumnLayout {
+              Layout.fillWidth: true
+              spacing: 2
+              Text {
+                text: "Theme"
+                color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.55)
+                font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
+              }
+              Text {
+                Layout.fillWidth: true
+                text: (root.paletteInfo.name || "Not inspected")
+                      + (root.paletteInfo.mode && root.paletteInfo.mode !== "unknown" ? " · " + root.paletteInfo.mode : "")
+                color: root.ink
+                font { family: root.fontFamily; pixelSize: root.fontSize; weight: Font.Medium }
+                wrapMode: Text.WordWrap
+              }
+            }
+            ColumnLayout {
+              Layout.fillWidth: true
+              spacing: 2
+              Text {
+                text: "Weakest contrast"
+                color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.55)
+                font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
+              }
+              Text {
+                text: (root.paletteInfo.worst && root.paletteInfo.worst !== "unknown" ? root.paletteInfo.worst + ":1" : "—")
+                      + "  /  " + (root.paletteInfo.minimum || "5.5") + ":1 target"
+                color: root.ink
+                font { family: root.fontFamily; pixelSize: root.fontSize; weight: Font.Medium }
+              }
             }
           }
           Text {
             Layout.fillWidth: true
-            text: "Theme: " + (root.paletteInfo.name || "not inspected")
-                  + (root.paletteInfo.mode && root.paletteInfo.mode !== "unknown" ? " · " + root.paletteInfo.mode : "")
-                  + "\nContrast: " + (root.paletteInfo.worst && root.paletteInfo.worst !== "unknown" ? root.paletteInfo.worst + ":1" : "—")
-                  + "  (target " + (root.paletteInfo.minimum || "5.5") + ":1)"
+            text: "Theme-managed foregrounds only; custom styles are excluded."
             textFormat: Text.PlainText
-            color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.75)
-            font { family: root.fontFamily; pixelSize: root.fontSize }
-            wrapMode: Text.WordWrap
-          }
-          Text {
-            Layout.fillWidth: true
-            text: "Contrast covers theme-managed foregrounds; custom styles are excluded."
-            textFormat: Text.PlainText
-            color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.5)
+            color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.55)
             font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
             wrapMode: Text.WordWrap
           }
           Text {
             Layout.fillWidth: true
-            text: "Plugin v" + (root.snapshot.pluginVersion || "—") + "  ·  Bash v" + (root.snapshot.installedVersion || "not installed")
+            text: "Plugin " + (root.snapshot.pluginVersion || "—") + "  ·  Bash " + (root.snapshot.installedVersion || "not installed")
                   + (root.snapshot.updateAvailable ? "  ·  Update available" : "")
             textFormat: Text.PlainText
-            color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.5)
+            color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.55)
             font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
             wrapMode: Text.WordWrap
           }
@@ -307,7 +367,7 @@ FocusScope {
       // Palette/Config warnings
       Text {
         Layout.fillWidth: true
-        visible: (root.snapshot.paletteError || root.paletteInfo.warnings) && String(root.snapshot.paletteError || root.paletteInfo.warnings).length > 0
+        visible: String(root.snapshot.paletteError || root.paletteInfo.warnings || "").length > 0
         text: String(root.snapshot.paletteError || root.paletteInfo.warnings || "")
         textFormat: Text.PlainText
         color: root.warning
@@ -315,33 +375,32 @@ FocusScope {
         wrapMode: Text.WrapAnywhere
       }
 
-      // BTW Hint Card
+      // Contextual next step
       Rectangle {
         Layout.fillWidth: true
         visible: root.showBtw && root.btwHint
-        implicitHeight: btwColumn.implicitHeight + 20
+        implicitHeight: btwColumn.implicitHeight + 24
         radius: 8
-        color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.10)
-        border { color: root.accent; width: 1 }
+        color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.07)
+        border { color: root.border; width: 1 }
         ColumnLayout {
           id: btwColumn
-          anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
-          spacing: 10
+          anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+          spacing: 8
           RowLayout {
             Layout.fillWidth: true
             Text {
               Layout.fillWidth: true
-              text: "💡  BTW: " + root.btwHint.title
+              text: root.btwHint ? root.btwHint.title : ""
               textFormat: Text.PlainText
-              color: root.accent
-              font { family: root.fontFamily; pixelSize: root.fontSize; bold: true }
+              color: root.ink
+              font { family: root.fontFamily; pixelSize: root.fontSize; weight: Font.DemiBold }
               wrapMode: Text.WordWrap
             }
             ActionButton {
-              text: "×"
-              Layout.preferredWidth: 32
+              text: "Dismiss"
               Layout.preferredHeight: 32
-              font { family: root.fontFamily; pixelSize: root.fontSize; bold: true }
+              font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
               ink: root.ink; surface: root.surface; accent: root.accent
               onClicked: root.dismissBtwHint()
               Accessible.name: "Dismiss hint"
@@ -349,71 +408,76 @@ FocusScope {
           }
           Text {
             Layout.fillWidth: true
-            text: root.btwHint.body
+            text: root.btwHint ? root.btwHint.body : ""
             textFormat: Text.PlainText
-            color: root.ink
+            color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.75)
             font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
             wrapMode: Text.WordWrap
           }
-          RowLayout {
-            Layout.fillWidth: true
-            Text {
-              Layout.fillWidth: true
-              text: "Lesson " + root.btwHint.lesson + " covers this"
-              textFormat: Text.PlainText
-              color: root.accent
-              font { family: root.fontFamily; pixelSize: root.fontSize - 1; italic: true }
-            }
-            ActionButton {
-              text: "Want to do it now?"
-              Layout.preferredHeight: 36
-              font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
-              ink: root.ink; surface: root.surface; accent: root.accent
-              emphasized: true
-              onClicked: root.doBtwAction()
-            }
+          ActionButton {
+            Layout.alignment: Qt.AlignLeft
+            Layout.preferredHeight: 32
+            text: root.btwHint
+                  ? (root.btwHint.action === "learn" ? "Open lesson " + root.btwHint.lesson
+                      : (root.btwHint.action === "enable" ? "Enable Chroma" : "Open setup"))
+                  : ""
+            font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
+            ink: root.ink; surface: root.surface; accent: root.accent
+            onClicked: root.doBtwAction()
           }
         }
       }
 
-      // Action Grid
-      GridLayout {
+      // Actions: one visual primary, quiet secondary controls
+      ColumnLayout {
         Layout.fillWidth: true
-        columns: root.width >= 480 ? 3 : 2
-        rowSpacing: 10
-        columnSpacing: 10
-        Repeater {
-          model: [
-            {action: "setup", label: "Set up in terminal", icon: "⚙️", primary: (root.snapshot.installed !== true || root.snapshot.updateAvailable === true)},
-            {action: root.snapshot.paused ? "enable" : "disable", label: root.snapshot.paused ? "Enable" : "Disable", icon: root.snapshot.paused ? "▶️" : "⏸️", primary: false},
-            {action: "reload", label: "Reload theme", icon: "🔄", primary: false},
-            {action: "doctor", label: "Doctor", icon: "🩺", primary: false},
-            {action: "legend", label: "Legend", icon: "🎨", primary: false},
-            {action: "inspect", label: "Refresh status", icon: "🔍", primary: false},
-            {action: "ai", label: "AI Stylist", icon: "✨", primary: true},
-            {action: "learn", label: "Learn / Library", icon: "📚", primary: false}
-          ]
-          ActionButton {
-            required property var modelData
-            objectName: "action-" + modelData.action
-            Layout.fillWidth: true
-            Layout.preferredWidth: 1
-            Layout.minimumHeight: 44
-            text: modelData.icon + "  " + modelData.label
-            ink: root.ink
-            surface: root.surface
-            accent: root.accent
-            accentHover: root.accentHover
-            accentPressed: root.accentPressed
-            emphasized: modelData.primary
-            font { family: root.fontFamily; pixelSize: root.fontSize }
-            enabled: !root.busy && !root.pendingAction && (root.snapshot.installed || ["setup", "legend", "inspect", "ai", "learn"].indexOf(modelData.action) >= 0)
-            onClicked: {
-              if (modelData.action === "setup") root.beginSetup();
-              else root.choose(modelData.action);
+        spacing: 8
+        Text {
+          text: "Actions"
+          color: root.ink
+          font { family: root.fontFamily; pixelSize: root.fontSize; weight: Font.DemiBold }
+        }
+        GridLayout {
+          Layout.fillWidth: true
+          columns: root.width >= 420 ? 2 : 1
+          rowSpacing: 8
+          columnSpacing: 8
+          Repeater {
+            model: [
+              {action: "setup", label: "Set up in terminal"},
+              {action: "toggle", label: ""},
+              {action: "reload", label: "Reload theme"},
+              {action: "doctor", label: "Run diagnostics"},
+              {action: "legend", label: "Color legend"},
+              {action: "inspect", label: "Refresh status"},
+              {action: "ai", label: "Open AI Stylist"},
+              {action: "learn", label: "Learn & library"}
+            ]
+            ActionButton {
+              required property var modelData
+              objectName: "action-" + (modelData.action === "toggle" ? (root.snapshot.paused ? "enable" : "disable") : modelData.action)
+              Layout.fillWidth: true
+              Layout.preferredWidth: 1
+              Layout.minimumHeight: 40
+              text: modelData.action === "toggle"
+                    ? (root.snapshot.paused ? "Enable highlighting" : "Pause highlighting")
+                    : modelData.label
+              ink: root.ink
+              surface: root.surface
+              accent: root.accent
+              accentHover: root.accentHover
+              accentPressed: root.accentPressed
+              emphasized: (modelData.action === "setup" && (root.snapshot.installed !== true || root.snapshot.updateAvailable === true || root.snapshot.state === "needs-attention"))
+                          || (modelData.action === "toggle" && root.snapshot.installed === true && root.snapshot.paused === true && root.snapshot.updateAvailable !== true && root.snapshot.state !== "needs-attention")
+                          || (modelData.action === "ai" && root.snapshot.installed === true && root.snapshot.paused !== true && root.snapshot.updateAvailable !== true && root.snapshot.state !== "needs-attention")
+              font { family: root.fontFamily; pixelSize: root.fontSize }
+              enabled: !root.busy && !root.pendingAction && (root.snapshot.installed || ["setup", "legend", "inspect", "ai", "learn"].indexOf(modelData.action) >= 0)
+              onClicked: {
+                if (modelData.action === "setup") root.beginSetup();
+                else if (modelData.action === "toggle") root.choose(root.snapshot.paused ? "enable" : "disable");
+                else root.choose(modelData.action);
+              }
             }
-            // Busy state
-            property bool localBusy: root.busy && root.action === modelData.action
           }
         }
       }
@@ -476,7 +540,7 @@ FocusScope {
         Text {
           Layout.fillWidth: true
           visible: root.message.length > 0
-          text: (root.failed ? "⚠  " : "") + root.message
+          text: (root.failed ? "Error: " : "") + root.message
           textFormat: Text.PlainText
           color: root.failed ? root.error : root.accent
           font { family: root.fontFamily; pixelSize: root.fontSize; bold: root.failed }
@@ -498,7 +562,7 @@ FocusScope {
             border { color: root.border; width: 1 }
           }
           padding: 10
-          maximumHeight: 300
+          Layout.maximumHeight: 300
           Accessible.name: "Command output"
         }
       }
@@ -512,7 +576,7 @@ FocusScope {
           Layout.fillWidth: true
           Text {
             Layout.fillWidth: true
-            text: "COLOR LEGEND · examples are never executed"
+            text: "Color legend"
             textFormat: Text.PlainText
             color: root.ink
             font { family: root.fontFamily; pixelSize: root.fontSize; bold: true }
@@ -554,7 +618,7 @@ FocusScope {
                 Text {
                   text: (modelData.ratio && modelData.ratio !== "unknown") ? modelData.ratio + ":1" : "—"
                   textFormat: Text.PlainText
-                  color: Qt.rgba(modelData.color || root.ink, 0.7)
+                  color: root.withAlpha(modelData.color || root.ink, 0.7)
                   font { family: root.fontFamily; pixelSize: root.fontSize - 1; bold: true }
                 }
               }
@@ -562,7 +626,7 @@ FocusScope {
                 Layout.fillWidth: true
                 text: (modelData.style || "plain") + (modelData.ratio && modelData.ratio !== "unknown" ? " · " + modelData.ratio + ":1" : " · custom/indexed style")
                 textFormat: Text.PlainText
-                color: Qt.rgba(modelData.color || root.ink, 0.65)
+                color: root.withAlpha(modelData.color || root.ink, 0.65)
                 font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
                 wrapMode: Text.WrapAnywhere
               }
@@ -590,7 +654,7 @@ FocusScope {
           Layout.fillWidth: true
           Text {
             Layout.fillWidth: true
-            text: "LEARN / LIBRARY · Knowunity-style lessons & snippets"
+            text: "Learn & library"
             textFormat: Text.PlainText
             color: root.ink
             font { family: root.fontFamily; pixelSize: root.fontSize; bold: true }
@@ -608,7 +672,7 @@ FocusScope {
         }
         Text {
           Layout.fillWidth: true
-          text: "Lessons are bundled in the plugin. Open the GitHub README for the full lesson book.\nSearch, tag, and track progress — community contributions welcome via PR."
+          text: "Short lessons for setup, themes, semantic highlighting and plugin development."
           textFormat: Text.PlainText
           color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.6)
           font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
@@ -623,7 +687,7 @@ FocusScope {
               {id: "L03", title: "Build a custom Omarchy theme", tags: ["theme", "colors.toml"], desc: "Create colors.toml + theme.name with proper contrast"},
               {id: "L04", title: "Write a semantic highlight rule", tags: ["parser", "advanced"], desc: "Extend lib/parser.bash for your own CLI tools"},
               {id: "L05", title: "Create an Omarchy plugin", tags: ["plugin", "qml", "bash"], desc: "Scaffold manifest.json, BarWidget, Backend, install.sh"},
-              {id: "L06", title: "Use the Chroma Stylist (AI)", tags: ["ai", "stylist", "ollama", "opencode"], desc: "Generate themes, configs, plugins with local AI"},
+              {id: "L06", title: "Use the Chroma Stylist (AI)", tags: ["ai", "stylist", "ollama", "lmstudio"], desc: "Generate themes, configs, plugins with local AI"},
               {id: "L07", title: "Debug with chroma doctor/explain", tags: ["debug", "doctor"], desc: "Diagnose highlighting, theme, config issues"}
             ]
             Rectangle {
@@ -631,8 +695,8 @@ FocusScope {
               Layout.fillWidth: true
               implicitHeight: lessonColumn.implicitHeight + 16
               radius: 8
-              color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.08)
-              border { color: root.accent; width: 1 }
+              color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.035)
+              border { color: root.border; width: 1 }
               ColumnLayout {
                 id: lessonColumn
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
@@ -646,12 +710,6 @@ FocusScope {
                     color: root.ink
                     font { family: root.fontFamily; pixelSize: root.fontSize; bold: true }
                     wrapMode: Text.WordWrap
-                  }
-                  Text {
-                    text: modelData.id
-                    textFormat: Text.PlainText
-                    color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.6)
-                    font { family: "monospace"; pixelSize: root.fontSize - 1; bold: true }
                   }
                 }
                 Text {
@@ -668,8 +726,8 @@ FocusScope {
                     Text {
                       text: "#" + modelData
                       textFormat: Text.PlainText
-                      color: root.accent
-                      font { family: root.fontFamily; pixelSize: root.fontSize - 2; bold: true }
+                      color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.55)
+                      font { family: root.fontFamily; pixelSize: root.fontSize - 2 }
                     }
                   }
                 }
@@ -698,22 +756,33 @@ FocusScope {
         }
       }
 
-      // Footer
+      // Scope and destructive lifecycle action
       Text {
         Layout.fillWidth: true
-        text: "Enable/disable applies to NEW terminals. Theme reload reaches already loaded Chroma shells at their next prompt. Code/config changes need a new terminal.\n\nThis widget and the Bash add-on have separate lifetimes. Remove the Bash integration below before removing the widget if you want both gone."
+        text: "Enable and pause apply to new terminals. Reload theme updates loaded Chroma shells at their next prompt."
         textFormat: Text.PlainText
-        color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.45)
+        color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.55)
+        font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
+        wrapMode: Text.WordWrap
+      }
+      Text {
+        Layout.fillWidth: true
+        visible: root.snapshot.installed === true
+        text: "The widget and Bash integration are removed separately."
+        textFormat: Text.PlainText
+        color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.55)
         font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
         wrapMode: Text.WordWrap
       }
       ActionButton {
+        objectName: "action-uninstall"
         Layout.fillWidth: true
+        visible: root.snapshot.installed === true
         text: "Remove Bash integration…"
         ink: root.ink; surface: root.surface; accent: root.accent
         destructive: true
         font { family: root.fontFamily; pixelSize: root.fontSize }
-        enabled: root.snapshot.installed === true && !root.busy && !root.pendingAction
+        enabled: !root.busy && !root.pendingAction
         onClicked: root.choose("uninstall")
         Accessible.name: "Remove Bash integration"
       }

@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.5.1 — 2026-12-19 (Marketplace review fixes)
+
+- **AI Stylist local-only enforcement**: `scripts/detect-local-ai.sh` and
+  `scripts/chroma-ai-agent.py` now accept only verified loopback HTTP runtimes
+  (Ollama, LM Studio, local OpenAI-compatible endpoints). Cloud-capable CLI
+  delegation (OpenCode, Codex, Claude Code, Antigravity, Oh My Posh) and
+  `curl | bash` install suggestions were removed, and README, manifest, prompt
+  and lesson text now match the actual behavior.
+- **AI Stylist launch fixed**: the panel button now goes through
+  `scripts/chroma-control ai` instead of running the Bash wrapper with
+  `python3`. The helper preserves the existing palette snapshot after the
+  launch reply.
+- **Interactive startup fixed**: `chroma-ai-agent.py --interactive` prompts
+  for an initial request when none is passed instead of exiting with status 2.
+- **Detector syntax error fixed**: the Oh My Posh `if` block closed with
+  `done` instead of `fi`; the dead Oh My Posh path was removed with the
+  local-only runtime restriction.
+- **Manual installation note**: the README continues to state explicitly that
+  the Bash integration is installed separately via **Set up in terminal** and
+  explicit `y` confirmation, so the marketplace `manual-setup` catalog note
+  remains accurate.
+- **Panel reliability and design**: fixed QML property types, color overloads,
+  null-safe hint bindings and Escape focus handling. The panel now has a
+  clearer status/palette summary, one state-aware primary action, readable
+  two-column controls and quieter hints; enable/pause labels now follow the
+   latest snapshot. Added offline AI regression tests and expanded the existing
+   Qt render suite with state-aware primary-action and palette checks.
+
 ## 0.5.0 — 2026-11-24 (Omarchy Chroma Studio)
 
 - **Rebrand**: Command Chroma → Omarchy Chroma Studio — a complete Styling Centre for Omarchy

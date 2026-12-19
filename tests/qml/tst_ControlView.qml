@@ -28,6 +28,9 @@ Rectangle {
       view.surface = "#171717";
       view.pendingAction = "";
       view.showLegend = false;
+      view.showLearn = false;
+      view.showBtw = false;
+      view.btwHint = null;
       view.busy = false;
       view.message = "";
       view.output = "";
@@ -84,6 +87,42 @@ Rectangle {
       compare(view.pendingAction, "");
       compare(requestSpy.count, 0);
       verify(!findChild(view, "action-setup").enabled);
+    }
+
+    function test_primary_action_and_palette_follow_state() {
+      var setup = findChild(view, "action-setup");
+      var stylist = findChild(view, "action-ai");
+      var remove = findChild(view, "action-uninstall");
+      compare(remove.background.border.color, view.error);
+      verify(!setup.emphasized);
+      verify(stylist.emphasized);
+      mouseClick(stylist);
+      compare(requestSpy.signalArguments[0][0], "ai");
+      compare(requestSpy.signalArguments[0][1], false);
+
+      view.snapshot = {state: "not-installed", installed: false, enabled: false,
+        pluginVersion: "0.5.1", bashrc: "/home/example/.bashrc",
+        palette: {name: "Vantablack", mode: "dark", minimum: "5.5", worst: "5.512"},
+        legend: [{category: "install", color: "#cecece"}, {category: "danger", color: "#ff6b7a"}]};
+      wait(20);
+      verify(setup.emphasized);
+      verify(!stylist.emphasized);
+      verify(findChild(view, "palette-strip").visible);
+
+      view.snapshot = {state: "disabled", installed: true, paused: true,
+        pluginVersion: "0.5.1", installedVersion: "0.5.1",
+        palette: {name: "Vantablack", mode: "dark", background: "#000000"}};
+      wait(20);
+      var enable = findChild(view, "action-enable");
+      verify(enable.emphasized);
+      verify(!setup.emphasized);
+      verify(!stylist.emphasized);
+
+      view.snapshot = {state: "needs-attention", installed: true, paused: false,
+        pluginVersion: "0.5.1", installedVersion: "0.5.1"};
+      wait(20);
+      verify(setup.emphasized);
+      verify(!stylist.emphasized);
     }
 
     function test_legend_and_doctor() {
