@@ -15,6 +15,7 @@ omarchy plugin add https://github.com/itsVoid-TV/Omarchy-Chroma.git --enable
 # Or standalone (no Omarchy widget needed)
 git clone https://github.com/itsVoid-TV/Omarchy-Chroma.git
 cd Omarchy-Chroma
+chmod +x install.sh
 bash install.sh
 ```
 
@@ -63,11 +64,9 @@ Click the **Chroma icon** in your bar → **Set up in terminal** → follow the 
 
 *Also available: [Light](docs/images/dashboard-light-preview.png) · [First Run](docs/images/dashboard-first-run-preview.png)*
 
-### Native Omarchy Desktop — *your screenshot here*
+### Native Omarchy Desktop — *to be added*
 
 ![Placeholder](docs/images/dashboard-placeholder.svg)
-
-**Help us complete this:** Open Chroma in your Omarchy bar, take a screenshot, save as `docs/images/omarchy-desktop.webp`. See [image checklist](docs/images/README.md).
 
 ---
 
@@ -94,7 +93,7 @@ Click the **Chroma icon** in your bar → **Set up in terminal** → follow the 
 │         ▼                ▼                ▼                │
 │  ┌──────────┐     ┌──────────┐     ┌──────────┐           │
 │  │  LESSONS │     │  LIBRARY │     │  SNIPPETS│           │
-│  │  (Learn) │     │ (Knowunity)│   │ (Quick)  │           │
+│  │  (Learn) │     │          │     │ (Quick)  │           │
 │  └──────────┘     └──────────┘     └──────────┘           │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -337,14 +336,14 @@ bash tests/run.bash
 
 ## Roadmap (v0.5 → v1.0)
 
-- [ ] **Chroma Stylist v1** — local AI runtime detection + prompt interface (Ollama, LM Studio, loopback OpenAI-compatible endpoints)
-- [ ] **Knowunity Library UI** — searchable lessons/snippets in ControlView Learn tab
+- [ x ] **Chroma Stylist v1** — local AI runtime detection + prompt interface (Ollama, LM Studio, loopback OpenAI-compatible endpoints)
+- [ x ] **Knowunity Library UI** — searchable lessons/snippets in ControlView Learn tab
 - [ ] **Lesson Progress** — local completion tracking, "next lesson" suggestions
 - [ ] **Theme Gallery** — browse/install community themes from the panel
 - [ ] **Plugin Scaffold** — Stylist generates complete plugin boilerplate
 - [ ] **Highlighting Rule Builder** — visual rule editor in the Stylist chat
 - [ ] **Multi-language Docs** — DE/ES/FR/JA translations for lessons
-- [ ] **Native Wayland/Omarchy Smoke Test** — CI on real hardware
+- [ to be added in next Commit ] **Native Wayland/Omarchy Smoke Test** — CI on real hardware
 
 ---
 
