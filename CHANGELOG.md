@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.5.2 — 2026-12-20
+
+- **AI Stylist — OpenCode support with explicit consent**: when `opencode` is
+  installed, `chroma-ai` prefers it and delegates requests via
+  `opencode run --agent plan` only after printing a clear warning and requiring
+  an explicit `y` confirmation once per Stylist session that OpenCode's
+  configured provider may be remote or hosted. That consent also covers
+  follow-up messages in the same OpenCode session until exit; declining sends
+  nothing. OpenCode responses are shown for the user to review and run;
+  Chroma does not automatically apply commands from OpenCode output.
+  `CHROMA_AI_RUNTIME=local` skips OpenCode in favour of loopback runtimes,
+  `CHROMA_AI_RUNTIME=opencode` requires it, and unknown values are rejected.
+- **Safer interactive follow-ups**: follow-up messages target the session ID
+  created for the Stylist (`--session`) instead of continuing an arbitrary last
+  OpenCode session, and `--` separates message text from CLI flags.
+- **Honest privacy documentation**: README, manifest, system prompt, UI copy,
+  SECURITY and marketplace notes now distinguish loopback-only runtimes
+  (Ollama, LM Studio, OpenAI-compatible on `127.0.0.1:8080`) from consented
+  OpenCode delegation instead of claiming all AI processing is local.
+- **AI Stylist tests**: offline tests cover OpenCode discovery, consent
+  refusal/approval once per session, plan-agent invocation, session-scoped
+  interactive follow-ups, leading-dash messages, non-zero exit propagation,
+  runtime override validation and unchanged local-only rejection.
+
 ## 0.5.1 — 2026-12-19 (Marketplace review fixes)
 
 - **AI Stylist local-only enforcement**: `scripts/detect-local-ai.sh` and

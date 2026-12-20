@@ -32,7 +32,7 @@ Click the **Chroma icon** in your bar → **Set up in terminal** → follow the 
 | **Native Control Panel** | Qt/Quickshell dashboard in your bar: status, theme info, contrast, Doctor, Legend, Enable/Disable, Reload, Uninstall |
 | **Interactive Lessons** | Step-by-step guides built into the README and the **Learn** tab — from "Install your first theme" to "Build a custom plugin" |
 | **Knowunity-Style Library** | A searchable, taggable collection of lessons, snippets, and community themes — parked right in the dashboard |
-| **🎨 Chroma Stylist (AI)** | Detects verified local AI runtimes (Ollama, LM Studio, loopback OpenAI-compatible endpoints) and opens a prompt interface. Under the hood: a local AI with a specialized skill to **generate themes, write configs, craft plugins, debug highlighting rules** — no cloud, no API keys |
+| **🎨 Chroma Stylist (AI)** | Uses an installed OpenCode CLI (after explicit consent once per Stylist session because its provider may be remote) or verified local runtimes (Ollama, LM Studio, loopback OpenAI-compatible endpoints) and opens a prompt interface. A specialized Stylist prompt helps **generate themes, write configs, craft plugins, debug highlighting rules** — local runtimes stay on loopback; Chroma handles no API keys or telemetry |
 
 ---
 
@@ -146,25 +146,28 @@ Chroma colors what a command **does** while you type — not just syntax.
 
 ---
 
-### 3. 🎨 Chroma Stylist — Your Local AI Theme Engineer
+### 3. 🎨 Chroma Stylist — AI Theme Engineer
 
-**The Stylist only uses verified loopback runtimes:**
+**Runtime selection:** Chroma prefers an installed `opencode` CLI and otherwise checks verified loopback runtimes:
 
-| Runtime | Detection | Use Case |
-|---------|-----------|----------|
-| **Ollama** | local API on `127.0.0.1:11434` with a model | Fully local LLM (llama3.2, qwen2.5-coder, etc.) |
-| **LM Studio** | local API on `127.0.0.1:1234` with a model | Local model server with UI |
-| **OpenAI-compatible** | local API on `127.0.0.1:8080` with a model | Local vLLM/llama.cpp-style server |
+| Runtime | Detection | Network behavior |
+|---------|-----------|------------------|
+| **OpenCode** | `opencode` executable on `PATH` | Delegates the Stylist prompt + request to `opencode run --agent plan` **only after Chroma prints a warning and asks for explicit `y` consent once per Stylist session**, because OpenCode's configured provider may be a remote/cloud service. That consent also covers follow-up messages sent in the same OpenCode session until you exit; declining sends nothing. |
+| **Ollama** | local API on `127.0.0.1:11434` with a model | Loopback only (fully local; e.g. llama3.2, qwen2.5-coder) |
+| **LM Studio** | local API on `127.0.0.1:1234` with a model | Loopback only |
+| **OpenAI-compatible** | local API on `127.0.0.1:8080` with a model | Loopback only (vLLM/llama.cpp-style server) |
 
-Cloud-capable CLI agents (OpenCode, Codex, Claude Code, Antigravity) are intentionally **not** auto-detected or invoked, because they may send prompts to hosted services.
+Set `CHROMA_AI_RUNTIME=local` to skip OpenCode and use loopback runtimes only, or `CHROMA_AI_RUNTIME=opencode` to require OpenCode. Export it in the environment that starts the agent (your shell before running `chroma-ai`, or the session/QuickShell environment for the panel button). Unset or `auto` uses the default preference order; any other value is rejected with exit status 2.
 
-**No runtime?** Install [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai), then pull/load a model:
+**How changes are applied:** With loopback runtimes, Chroma's agent shows proposed commands and asks for confirmation before running them. With OpenCode, Chroma hands the request to `opencode run --agent plan` and displays OpenCode's reply; Chroma does not automatically parse or execute commands from OpenCode output. Review the suggestions and run any commands yourself. OpenCode's own permissions and configuration apply to the delegated session.
+
+**No runtime?** Configure [OpenCode](https://opencode.ai) with a model, or install [Ollama](https://ollama.com) / [LM Studio](https://lmstudio.ai) and load a model:
 ```bash
 ollama pull qwen2.5-coder:7b
 ollama serve
 ```
 
-**What the Stylist can do (via specialized local skill):**
+**What the Stylist can do (via specialized Stylist prompt):**
 - 🎨 **Generate complete Omarchy themes** (`colors.toml` + `theme.name`) from a description ("warm sunset, high contrast, catppuccin-inspired")
 - ⚙️ **Write `config.bash`** with custom `CHROMA_STYLES`, extra command arrays, tuned contrast
 - 🔌 **Scaffold Omarchy plugins** (manifest.json, BarWidget.qml, install.sh, Backend.qml, Model.js)
@@ -172,7 +175,7 @@ ollama serve
 - 📝 **Write lessons/snippets** for the Library in the Knowunity format
 - 🔄 **Migrate configs** between Omarchy versions
 
-**Privacy:** Local-only by construction. The Stylist talks only to loopback (`127.0.0.1`/`localhost`) Ollama, LM Studio or OpenAI-compatible endpoints — no telemetry, no cloud API keys, no cloud CLI delegation. Your prompt never leaves your machine.
+**Privacy:** Ollama, LM Studio, and the generic OpenAI-compatible runtime talk only to verified loopback endpoints (proxy variables are ignored and HTTP redirects are refused). OpenCode is a cloud-capable CLI agent: Chroma asks for explicit consent once per Stylist session before the first `opencode run`, and that consent covers follow-up messages in the same session until exit. OpenCode then handles the prompt according to its own provider configuration, which may use hosted services. Chroma adds no telemetry and never asks for or stores API keys.
 
 ---
 
@@ -336,7 +339,7 @@ bash tests/run.bash
 
 ## Roadmap (v0.5 → v1.0)
 
-- [ x ] **Chroma Stylist v1** — local AI runtime detection + prompt interface (Ollama, LM Studio, loopback OpenAI-compatible endpoints)
+- [ x ] **Chroma Stylist v1** — runtime detection (OpenCode with explicit session consent, Ollama, LM Studio, loopback OpenAI-compatible endpoints) + prompt interface
 - [ x ] **Knowunity Library UI** — searchable lessons/snippets in ControlView Learn tab
 - [ ] **Lesson Progress** — local completion tracking, "next lesson" suggestions
 - [ ] **Theme Gallery** — browse/install community themes from the panel

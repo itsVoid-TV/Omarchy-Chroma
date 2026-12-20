@@ -70,6 +70,18 @@ telemetry. Legend examples are display-only. Doctor uses a fresh PTY and does
 not introspect other terminal processes. Custom styles are excluded from the
 reported theme-managed contrast minimum.
 
+The optional AI Stylist's local runtime path connects only to verified loopback
+HTTP endpoints, ignores proxy environment variables and refuses redirects.
+When an `opencode` CLI is installed, the wrapper may delegate the prompt to
+`opencode run --agent plan` only after displaying a clear notice that OpenCode's
+configured provider may be remote and obtaining explicit `y` confirmation once
+per Stylist session before the first OpenCode run. That confirmation covers
+follow-up messages in the same OpenCode session until exit; declining sends
+nothing. Chroma shows OpenCode's response but does not automatically execute
+commands from it. OpenCode's own permissions, provider configuration and
+network behavior apply to the delegated session. Chroma adds no telemetry and
+handles no API keys in either path.
+
 Removing the widget does not run uninstall hooks or remove the Bash integration.
 Use its explicit removal action first if both should be removed. User settings,
 ble.sh and `.bashrc` backups are retained. Disabling the Bash add-on affects new
