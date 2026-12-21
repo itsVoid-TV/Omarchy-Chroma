@@ -17,6 +17,51 @@ and `manual-setup`; Bash setup remains an explicit terminal action. New commits
 do not inherit approval of that snapshot. Native Omarchy/Wayland acceptance
 remains open.
 
+## Revision 0.6.0
+
+Adds the panel/library truth pass, parser correctness and performance work, and
+a structured, bounded AI Stylist without weakening the 0.5.2 consent contract:
+
+- The ControlView hint predicates are corrected (theme hint only when the
+  palette source is not `omarchy`, low-contrast compared against the configured
+  `palette.minimum`, `installed !== true` for the not-installed hint), the
+  dismissed hint now persists in `~/.local/state/omarchy-chroma/hints.json`
+  through the same atomic, symlink-guarded `write_state` path, and initial
+  focus searches the full action subtree.
+- The Learn tab is backed by a bundled `ui/Lessons.js` model with search, tag
+  filters, a detail view and an empty state; lesson completion persists in
+  `~/.local/state/omarchy-chroma/library.json` (schema-versioned,
+  corruption-tolerant) and survives plugin updates. Panel strings come from
+  Omarchy's own `Commons.Translations` with `i18n/en.json` and `i18n/de.json`.
+- The AI Stylist no longer runs model text through a shell: commands are
+  `shlex`-parsed and executed as argv with a timeout, a 64 KiB combined output
+  cap and process-group kill, and shell-dependent suggestions are refused.
+  Models may answer with a fenced JSON proposal that Chroma validates (paths
+  inside `$HOME`, no symlink escapes, ≤12 files, ≤64 KiB each, `colors.toml`
+  shape and raw contrast), diffs, backs up and applies only after an explicit
+  `y`. `CHROMA_AI_JSON=1` requests the schema from local runtimes.
+- OpenCode runs with `--format json`; Chroma reads the session ID and reply
+  text from the events (no more title lookup), surfaces `error` events, keeps
+  `--agent plan`, never passes `--auto`, and still never executes OpenCode
+  output. `CHROMA_AI_MODEL`, `CHROMA_AI_TIMEOUT` and `chroma-ai --models` were
+  added.
+- Parser: double-quoted `"$(...)"` is classified, heredoc bodies are
+  suppressed, `CHROMA_EXTRA_*_COMMANDS` match case-insensitively, shell
+  interpreters are marked without interpreting `-c` text, and classification is
+  substantially faster (bulk word scanning, append-ordered spans, cached render
+  styles, C locale for ASCII input with character-correct offsets for
+  non-ASCII).
+- `install.sh` extracts the pinned, checksum-verified, size-bounded ble.sh
+  archive directly and activates it atomically instead of executing the
+  downloaded `ble.sh --install` script, so no downloaded script is ever run.
+  Whether this alone clears the previously reported `curl-pipe-shell` finding
+  must be confirmed by a fresh baseline run. The standalone install also ships
+  the `scripts/` AI files, and the Bash integration exposes `chroma ai`.
+- Qt 6.12: QML uses `import qs.Commons as Commons` with `Commons.Color.*` /
+  `Commons.Style.*`; a `tests/run.bash` grep guard blocks bare references.
+  `omarchy-plugin-validate` runs as a gate and ShellCheck covers every Bash
+  file.
+
 ## Revision 0.5.2
 
 Restores optional OpenCode CLI delegation through the informed-consent path

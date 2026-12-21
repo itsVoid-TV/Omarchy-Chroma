@@ -15,7 +15,7 @@ permissions:
 jobs:
   bash:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -33,15 +33,21 @@ jobs:
             qml6-module-qtquick-window qml6-module-qtquick-templates \
             qml6-module-qtqml-workerscript qml6-module-qttest \
             xterm xvfb xauth x11-utils xdotool imagemagick fonts-dejavu-core
-      - name: Cache the pinned Omarchy screensaver engine build
+      - name: Cache the pinned test dependencies
+        id: deps
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             /tmp/chroma-ttfx/target
-          key: ttfx-${{ runner.os }}-${{ runner.arch }}-7203e354498462064b7c0a89375051f65cf2ce99
+            /tmp/blesh.tar.xz
+            /tmp/blesh
+            /tmp/omarchy.tar.gz
+            /tmp/omarchy
+          key: chroma-deps-${{ runner.os }}-${{ runner.arch }}-ttfx-7203e354-blessh-63c23e9-omarchy-49306774
       - name: Build the pinned Omarchy screensaver engine
+        if: steps.deps.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           git init /tmp/chroma-ttfx
@@ -49,8 +55,10 @@ jobs:
           git -C /tmp/chroma-ttfx fetch --depth=1 origin 7203e354498462064b7c0a89375051f65cf2ce99
           git -C /tmp/chroma-ttfx checkout --detach FETCH_HEAD
           cargo build --release --locked --manifest-path /tmp/chroma-ttfx/Cargo.toml
-          echo '/tmp/chroma-ttfx/target/release' >> "$GITHUB_PATH"
+      - name: Expose the pinned screensaver engine
+        run: echo '/tmp/chroma-ttfx/target/release' >> "$GITHUB_PATH"
       - name: Download pinned ble.sh
+        if: steps.deps.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           curl --fail --location --silent --show-error \
@@ -61,6 +69,7 @@ jobs:
           mkdir -p /tmp/blesh
           tar --no-same-owner -xJf /tmp/blesh.tar.xz -C /tmp/blesh --strip-components=1
       - name: Download pinned Omarchy themes
+        if: steps.deps.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           curl --fail --location --silent --show-error \
@@ -70,12 +79,20 @@ jobs:
           echo '6456b3d5b8e28af78d67972b5f0ea4890d088a579aec4a4c7ba694ca9a3a028b  /tmp/omarchy.tar.gz' | sha256sum --check
           mkdir -p /tmp/omarchy
           tar --no-same-owner -xzf /tmp/omarchy.tar.gz -C /tmp/omarchy --strip-components=1
+      - name: Verify cached dependencies
+        run: |
+          test -x /tmp/blesh/ble.sh
+          test -d /tmp/omarchy/themes
+          test -d /tmp/chroma-ttfx/target/release
       - name: Run tests
         env:
           CHROMA_BLESH_PATH: /tmp/blesh/ble.sh
           CHROMA_OMARCHY_THEMES_DIR: /tmp/omarchy/themes
           CHROMA_QMLTESTRUNNER: /usr/lib/qt6/bin/qmltestrunner
           CHROMA_TTFX_REQUIRED: '1'
+          CHROMA_BENCH: '1'
+          CHROMA_BENCH_ITERATIONS: '20'
+          CHROMA_BENCH_MAX_MS: '60000'
         run: bash tests/run.bash
       - name: Capture the actual terminal installer preview
         run: xvfb-run -a python3 tests/capture_terminal.py
@@ -93,9 +110,29 @@ jobs:
             chroma-light.png
             chroma-narrow.png
             chroma-first-run.png
+            chroma-learn.png
             chroma-terminal-installer.png
             chroma-highlighting-catppuccin.png
             chroma-highlighting-vantablack.png
             chroma-highlighting-white.png
           if-no-files-found: ignore
           retention-days: 7
+
+  # The declared minimum is Bash 4.4, but Ubuntu 24.04 ships 5.2. This job runs
+  # the parser, config and theme suites on Arch's current Bash to catch
+  # version-specific shell behaviour early.
+  bash-compat:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    container: archlinux:latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Install core tools
+        run: |
+          pacman -Syu --noconfirm --needed bash coreutils gawk
+          bash --version | head -n 1
+      - name: Parser, config and theme suites
+        run: |
+          bash tests/test_config.bash
+          bash tests/test_parser.bash
+          bash tests/test_theme.bash

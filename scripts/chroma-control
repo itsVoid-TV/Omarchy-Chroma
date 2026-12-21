@@ -26,8 +26,14 @@ ROOT = Path(__file__).resolve().parent.parent
 PLUGIN_ID = "io.github.itsvoid-tv.command-chroma"
 CORE = ("chromarchy.bash", "config/defaults.bash", "lib/parser.bash",
         "lib/layer.bash", "lib/theme.bash")
+# Shipped later than the first releases. Their absence must not report a
+# working installation as "not installed"; it only means an update is due.
+EXTRAS = ("scripts/chroma-ai-agent.py", "scripts/chroma-ai",
+          "scripts/detect-local-ai.sh", "scripts/ai-stylist-prompt.md")
 START = "# >>> omarchy-chroma >>>"
 END = "# <<< omarchy-chroma <<<"
+HINT_KEY = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+LESSON_ID = re.compile(r"^L[0-9]{2,3}$")
 EXAMPLES = {
     "install": "pacman -Syu, flatpak install, npm install",
     "remove": "pacman -Rns, flatpak uninstall",
@@ -153,6 +159,8 @@ class Control:
         self.settings = self.config / "omarchy-chroma"
         self.runtime = self.state / "omarchy-chroma"
         self.disabled = self.settings / "disabled"
+        self.hints = self.runtime / "hints.json"
+        self.library = self.runtime / "library.json"
 
     def version(self, path):
         match = re.search(r"^CHROMA_VERSION=([0-9.]+)$", text_file(path), re.M)
@@ -173,8 +181,9 @@ class Control:
                     if p.is_file() and os.access(p, os.R_OK)), "")
         paused = self.disabled.exists() or self.disabled.is_symlink()
         updated = installed and all(
-            hashlib.sha256((self.install / n).read_bytes()).digest()
-            == hashlib.sha256((ROOT / n).read_bytes()).digest() for n in CORE)
+            (self.install / n).is_file()
+            and hashlib.sha256((self.install / n).read_bytes()).digest()
+            == hashlib.sha256((ROOT / n).read_bytes()).digest() for n in CORE + EXTRAS)
         state = "not-installed"
         if installed:
             state = "disabled" if paused else "enabled"
@@ -189,6 +198,8 @@ class Control:
             "updateAvailable": installed and not updated,
             "bashrc": str(self.bashrc), "installPath": str(self.install),
             "configPath": str(self.settings / "config.bash"),
+            "dismissedHints": self.read_state_list(self.hints, "dismissed", HINT_KEY),
+            "completedLessons": self.read_state_list(self.library, "completed", LESSON_ID),
             "scope": "Enabled means configured for NEW Bash terminals, not a live-terminal census.",
         }
 
@@ -237,6 +248,56 @@ class Control:
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
+
+    def read_state_list(self, path, key, pattern):
+        """Best-effort read of a small, versioned string list.
+
+        A missing, unreadable, wrongly typed or corrupt file is treated as
+        empty so the panel never fails and never loses unrelated keys.
+        """
+        try:
+            data = json.loads(text_file(path))
+        except (OSError, ValueError):
+            return []
+        if not isinstance(data, dict) or data.get("schemaVersion") != 1:
+            return []
+        values = data.get(key)
+        if not isinstance(values, list):
+            return []
+        result = []
+        for value in values:
+            if isinstance(value, str) and pattern.match(value) and value not in result:
+                result.append(value)
+        return result
+
+    def write_state_list(self, path, key, values):
+        self.write_state(path, json.dumps({"schemaVersion": 1, key: values}, indent=2) + "\n")
+
+    def dismiss_hint(self, key):
+        if not HINT_KEY.match(key or ""):
+            raise ValueError("Unknown Chroma hint key.")
+        keys = self.read_state_list(self.hints, "dismissed", HINT_KEY)
+        if key not in keys:
+            keys.append(key)
+            self.write_state_list(self.hints, "dismissed", keys)
+        return "Hint dismissed. It stays hidden in this and future sessions."
+
+    def toggle_lesson(self, lesson_id):
+        if not LESSON_ID.match(lesson_id or ""):
+            raise ValueError("Unknown Chroma lesson id.")
+        completed = self.read_state_list(self.library, "completed", LESSON_ID)
+        if lesson_id in completed:
+            completed.remove(lesson_id)
+            message = f"Lesson {lesson_id} marked unfinished."
+        else:
+            completed.append(lesson_id)
+            message = f"Lesson {lesson_id} marked complete."
+        self.write_state_list(self.library, "completed", completed)
+        return message
+
+    def reset_lessons(self):
+        self.write_state_list(self.library, "completed", [])
+        return "Lesson progress cleared."
 
     def backup(self):
         if not self.bashrc.exists():
@@ -346,10 +407,17 @@ def open_ai_stylist():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["status", "inspect", "setup", "enable", "disable",
-                                            "reload", "doctor", "legend", "uninstall", "installer", "ai"])
+                                            "reload", "doctor", "legend", "uninstall",
+                                            "installer", "ai", "dismiss", "lesson", "progress"])
     parser.add_argument("--confirm", action="store_true", help="explicit consent for changing the Bash integration")
+    parser.add_argument("--key", default="", help="hint key for the dismiss action")
+    parser.add_argument("--lesson", default="", help="lesson id for the lesson action")
     args = parser.parse_args()
+    # Bash-changing actions always need --confirm. Panel UI state (dismissed
+    # hints, lesson progress) lives in Chroma's own XDG state directory and only
+    # needs the same serialization, not an extra confirmation.
     mutating = args.action in ("setup", "enable", "disable", "reload", "uninstall")
+    state_only = args.action in ("dismiss", "lesson", "progress")
     lock = None
     try:
         if mutating and not args.confirm:
@@ -358,7 +426,7 @@ def main():
         output = ""
         ok = True
         message = "Status refreshed."
-        if mutating:
+        if mutating or state_only:
             if control.runtime.is_symlink():
                 raise ValueError("Refusing a symlinked Chroma state directory.")
             control.runtime.mkdir(parents=True, exist_ok=True)
@@ -368,12 +436,20 @@ def main():
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as error:
                 raise RuntimeError("Another Chroma action is still running. Try again after it finishes.") from error
-            message, output = control.mutation(args.action)
+            if args.action == "dismiss":
+                message = control.dismiss_hint(args.key)
+            elif args.action == "lesson":
+                message = control.toggle_lesson(args.lesson)
+            elif args.action == "progress":
+                message = control.reset_lessons()
+            else:
+                message, output = control.mutation(args.action)
         if args.action == "installer":
             message = open_installer()
         elif args.action == "ai":
             message = open_ai_stylist()
-        data = control.status() if args.action in ("status", "installer", "ai") else control.inspect()
+        data = control.status() if args.action in ("status", "installer", "ai", "dismiss",
+                                                   "lesson", "progress") else control.inspect()
         if args.action == "doctor":
             ok, output = control.doctor(data)
             message = "Diagnostic passed." if ok else "Diagnostic found a problem."

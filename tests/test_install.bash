@@ -16,9 +16,17 @@ bash "$root/install.sh" --source "$root" >/dev/null
 
 [[ -r $XDG_DATA_HOME/omarchy-chroma/chromarchy.bash ]]
 [[ -r $XDG_DATA_HOME/omarchy-chroma/lib/theme.bash ]]
+[[ -r $XDG_DATA_HOME/omarchy-chroma/scripts/chroma-ai-agent.py ]]
+[[ -r $XDG_DATA_HOME/omarchy-chroma/scripts/ai-stylist-prompt.md ]]
+[[ -x $XDG_DATA_HOME/omarchy-chroma/scripts/chroma-ai ]]
+[[ -x $XDG_DATA_HOME/omarchy-chroma/scripts/detect-local-ai.sh ]]
 [[ -r $XDG_CONFIG_HOME/omarchy-chroma/config.bash ]]
 [[ $(grep -Fc '# >>> omarchy-chroma >>>' "$HOME/.bashrc") == 1 ]]
 grep -Fqx '# existing user config' "$HOME/.bashrc"
+
+# `chroma ai` is wired to the bundled agent and `chroma help` documents it.
+grep -Fq 'chroma-ai-agent.py' "$XDG_DATA_HOME/omarchy-chroma/chromarchy.bash"
+grep -Fq 'ai [REQUEST]' "$XDG_DATA_HOME/omarchy-chroma/chromarchy.bash"
 
 bashrc_before=$(cksum "$HOME/.bashrc")
 printf 'CHROMA_EXTRA_INSTALL_COMMANDS+=(custom-installer)\n' > "$XDG_CONFIG_HOME/omarchy-chroma/config.bash"

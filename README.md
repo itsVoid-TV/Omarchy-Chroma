@@ -31,7 +31,8 @@ Click the **Chroma icon** in your bar → **Set up in terminal** → follow the 
 | **Theme-Aware Contrast** | Follows your active Omarchy `colors.toml`, lifts faint colors to **≥5.5:1** contrast automatically |
 | **Native Control Panel** | Qt/Quickshell dashboard in your bar: status, theme info, contrast, Doctor, Legend, Enable/Disable, Reload, Uninstall |
 | **Interactive Lessons** | Step-by-step guides built into the README and the **Learn** tab — from "Install your first theme" to "Build a custom plugin" |
-| **Knowunity-Style Library** | A searchable, taggable collection of lessons, snippets, and community themes — parked right in the dashboard |
+| **Searchable Lesson Library** | The bundled lesson model with full text, search, tag filters, a detail view, an empty state and a "next lesson" suggestion — right in the dashboard |
+| **Local Progress & i18n** | Lesson completion is stored under `~/.local/state/omarchy-chroma/` and survives updates; panel text comes from bundled `i18n/en.json` / `i18n/de.json` catalogs |
 | **🎨 Chroma Stylist (AI)** | Uses an installed OpenCode CLI (after explicit consent once per Stylist session because its provider may be remote) or verified local runtimes (Ollama, LM Studio, loopback OpenAI-compatible endpoints) and opens a prompt interface. A specialized Stylist prompt helps **generate themes, write configs, craft plugins, debug highlighting rules** — local runtimes stay on loopback; Chroma handles no API keys or telemetry |
 
 ---
@@ -121,7 +122,9 @@ Chroma colors what a command **does** while you type — not just syntax.
 
 **Wrapper-aware:** `sudo env LANG=C pacman -Syu firefox && git status` → `sudo` (orange) + `pacman -Syu` (yellow) + `git status` (purple).
 
-**Commands:** `chroma legend`, `chroma doctor`, `chroma explain 'cmd'`, `chroma reload`, `chroma version`.
+**Commands:** `chroma legend`, `chroma doctor`, `chroma explain 'cmd'`, `chroma ai`, `chroma reload`, `chroma version`.
+
+**Parser guarantees:** `"$(...)"` inside double quotes *is* classified (single-quoted text stays data), heredoc bodies are never treated as commands, `CHROMA_EXTRA_*_COMMANDS` match case-insensitively, and shell interpreters (`bash -c …`) are marked without Chroma interpreting their script text.
 
 ---
 
@@ -129,10 +132,13 @@ Chroma colors what a command **does** while you type — not just syntax.
 
 **GitHub README = Lesson Book** — every major feature has a "Lesson" section with prerequisites, steps, verification, and troubleshooting.
 
-**Knowunity-Style Library** (in the Control Panel's **Learn** tab):
-- **Searchable**, **taggable** (theme, plugin, config, scripting, ai)
-- **Community submissions** via PR — lessons, snippets, theme recipes
-- **Progress tracking** — mark lessons complete, see what's next
+**Searchable library** (in the Control Panel's **Learn** tab):
+- Lessons come from the bundled `ui/Lessons.js` model with full text, not just a title list
+- **Search** across title, id, tags, summary and body; **tag filters** from the model itself
+- **Detail view** with the full lesson and a completion toggle per lesson
+- **Empty state** when a search matches nothing, plus a "next lesson" suggestion
+- **Local progress** in `~/.local/state/omarchy-chroma/library.json` (schema-versioned, corruption-tolerant, atomic) that survives plugin updates
+- **Localised UI** through Omarchy's own `Commons.Translations` with `i18n/en.json` and `i18n/de.json`
 - **Offline-first** — bundled with the plugin, works without internet
 
 **Example Lessons:**
@@ -157,9 +163,14 @@ Chroma colors what a command **does** while you type — not just syntax.
 | **LM Studio** | local API on `127.0.0.1:1234` with a model | Loopback only |
 | **OpenAI-compatible** | local API on `127.0.0.1:8080` with a model | Loopback only (vLLM/llama.cpp-style server) |
 
-Set `CHROMA_AI_RUNTIME=local` to skip OpenCode and use loopback runtimes only, or `CHROMA_AI_RUNTIME=opencode` to require OpenCode. Export it in the environment that starts the agent (your shell before running `chroma-ai`, or the session/QuickShell environment for the panel button). Unset or `auto` uses the default preference order; any other value is rejected with exit status 2.
+Set `CHROMA_AI_RUNTIME=local` to skip OpenCode and use loopback runtimes only, or `CHROMA_AI_RUNTIME=opencode` to require OpenCode. Export it in the environment that starts the agent (your shell before running `chroma ai`, or the session/QuickShell environment for the panel button). Unset or `auto` uses the default preference order; any other value is rejected with exit status 2.
 
-**How changes are applied:** With loopback runtimes, Chroma's agent shows proposed commands and asks for confirmation before running them. With OpenCode, Chroma hands the request to `opencode run --agent plan` and displays OpenCode's reply; Chroma does not automatically parse or execute commands from OpenCode output. Review the suggestions and run any commands yourself. OpenCode's own permissions and configuration apply to the delegated session.
+**Other knobs:** `CHROMA_AI_MODEL` pins a model instead of auto-picking one, `CHROMA_AI_TIMEOUT` bounds model and command calls in seconds (validated), and `chroma-ai --models` (or `chroma ai --models`) lists what a verified loopback runtime currently offers.
+
+**How changes are applied:**
+- **Structured proposals (preferred):** a model may answer with a fenced JSON block (`kind` plus a `files` list). Chroma validates every path (must resolve inside `$HOME`, symlinks refused), the size (≤12 files, ≤64 KiB each), the `colors.toml` shape and the raw foreground/background contrast, then prints a unified diff, keeps a backup under `~/.local/state/omarchy-chroma/backups/` and writes **only after an explicit `y`**. Set `CHROMA_AI_JSON=1` to ask local runtimes for the JSON schema directly.
+- **Command suggestions:** proposed commands are parsed with `shlex` and run **as argv, never through a shell**, with a timeout, a 64 KiB combined output cap and process-group kill. A suggestion that needs shell features (`|`, `>`, `$…`) is refused with an explanation so you can run it yourself.
+- **OpenCode:** Chroma runs `opencode run --agent plan --format json` and reads the session ID and reply text from its events, so interactive follow-ups continue the session it created. `--auto` is never used and OpenCode's reply is **never executed automatically** — review it and run anything you want yourself.
 
 **No runtime?** Configure [OpenCode](https://opencode.ai) with a model, or install [Ollama](https://ollama.com) / [LM Studio](https://lmstudio.ai) and load a model:
 ```bash
@@ -172,7 +183,7 @@ ollama serve
 - ⚙️ **Write `config.bash`** with custom `CHROMA_STYLES`, extra command arrays, tuned contrast
 - 🔌 **Scaffold Omarchy plugins** (manifest.json, BarWidget.qml, install.sh, Backend.qml, Model.js)
 - 🐛 **Debug highlighting rules** — paste a command, get `chroma explain` output + fix suggestions
-- 📝 **Write lessons/snippets** for the Library in the Knowunity format
+- 📝 **Write a lesson** for the bundled lesson model (contributed with a pull request)
 - 🔄 **Migrate configs** between Omarchy versions
 
 **Privacy:** Ollama, LM Studio, and the generic OpenAI-compatible runtime talk only to verified loopback endpoints (proxy variables are ignored and HTTP redirects are refused). OpenCode is a cloud-capable CLI agent: Chroma asks for explicit consent once per Stylist session before the first `opencode run`, and that consent covers follow-up messages in the same session until exit. OpenCode then handles the prompt according to its own provider configuration, which may use hosted services. Chroma adds no telemetry and never asks for or stores API keys.
@@ -198,10 +209,11 @@ git clone https://github.com/itsVoid-TV/Omarchy-Chroma.git
 cd Omarchy-Chroma
 bash install.sh
 ```
-- Installs `chromarchy.bash`, `lib/*`, `config/defaults.bash` to `~/.local/share/omarchy-chroma/`
+- Installs `chromarchy.bash`, `lib/*`, `config/defaults.bash`, and the
+  `scripts/` AI Stylist files to `~/.local/share/omarchy-chroma/`
 - Adds one marked loader block to `~/.bashrc`
-- Preserves existing config, symlinked `.bashrc`, downloads pinned `ble.sh` (8 MiB, SHA-256 verified)
-- Run `chroma doctor`, `chroma legend` in a new terminal
+- Preserves existing config, symlinked `.bashrc`, downloads pinned `ble.sh` (8 MiB, SHA-256 verified) and extracts the verified archive directly instead of executing the downloaded script
+- Run `chroma doctor`, `chroma legend`, `chroma ai` in a new terminal
 
 ### Safe Preview (Zero Changes)
 
@@ -327,26 +339,29 @@ bash tests/run.bash
 
 **Suite covers:**
 - Semantic parsing, wrapper options, ordered render ranges, operators, quotes, redirections, comments
+- Parser correctness for `"$(...)"` substitution, heredoc bodies, case-insensitive extra commands and shell interpreters, plus multibyte-offset cases
 - Config recovery, atomic installation, malformed marker preservation, symlinked `.bashrc`
-- Uninstall, ShellCheck
+- Uninstall, ShellCheck, `omarchy-plugin-validate`, a bare-`Color.` QML guard
 - **Every theme** from pinned Omarchy revision — actual RGB/ANSI render in PTYs (Vantablack + White)
 - Reproduces Omarchy's output-producing `cd` alias, verifies silent startup without red overlays
 - Plugin bridge: explicit consent, no-write inspection, `.bashrc` backups, idempotent setup, symlink preservation, lifecycle actions, concurrency, timeouts, palette errors, missing deps
-- Node tests: pure UI model
-- Set `CHROMA_QMLTESTRUNNER` to Qt 6 `qmltestrunner` for ControlView confirmation/keyboard/dark/light/narrow tests
+- AI Stylist: OpenCode consent and JSON event sessions, bounded argv execution, proposal validation/diff/backup/apply, loopback-only runtime checks
+- Node tests: pure UI model plus the bundled lesson model and i18n catalog consistency
+- Set `CHROMA_QMLTESTRUNNER` to Qt 6 `qmltestrunner` for ControlView hints/dismiss/focus/library/dark/light/narrow tests
+- Set `CHROMA_BENCH=1` (and optionally `CHROMA_BENCH_MAX_MS`) to run `tests/bench_parser.bash`
 
 ---
 
-## Roadmap (v0.5 → v1.0)
+## Roadmap (v0.6 → v1.0)
 
-- [ x ] **Chroma Stylist v1** — runtime detection (OpenCode with explicit session consent, Ollama, LM Studio, loopback OpenAI-compatible endpoints) + prompt interface
-- [ x ] **Knowunity Library UI** — searchable lessons/snippets in ControlView Learn tab
-- [ ] **Lesson Progress** — local completion tracking, "next lesson" suggestions
+- [x] **Chroma Stylist v2** — validated JSON file proposals (diff → backup → explicit apply), argv-only command execution, OpenCode `--format json` sessions, model/timeout options
+- [x] **Searchable Library UI** — bundled lesson model with search, tag filters, detail view and empty state in the ControlView Learn tab
+- [x] **Lesson Progress** — local completion tracking under XDG state, with a "next lesson" suggestion
 - [ ] **Theme Gallery** — browse/install community themes from the panel
 - [ ] **Plugin Scaffold** — Stylist generates complete plugin boilerplate
 - [ ] **Highlighting Rule Builder** — visual rule editor in the Stylist chat
-- [ ] **Multi-language Docs** — DE/ES/FR/JA translations for lessons
-- [ to be added in next Commit ] **Native Wayland/Omarchy Smoke Test** — CI on real hardware
+- [ ] **Multi-language Docs** — DE/ES/FR/JA translations for lessons (panel i18n ships `en`/`de` today)
+- [ ] **Native Wayland/Omarchy Smoke Test** — CI on real hardware
 
 ---
 

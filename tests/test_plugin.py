@@ -263,6 +263,18 @@ class PluginTests(unittest.TestCase):
         path.write_text(path.read_text() + "\n# older code\n", encoding="utf-8")
         self.assertTrue(self.call("status")["data"]["updateAvailable"])
 
+    def test_missing_ai_scripts_report_an_update_not_a_broken_install(self):
+        # A 0.5.x installation predates the bundled Stylist scripts: it must
+        # still count as installed, with an update offered.
+        self.call("setup", "--confirm")
+        for name in ("chroma-ai-agent.py", "chroma-ai", "detect-local-ai.sh",
+                     "ai-stylist-prompt.md"):
+            (self.install / "scripts" / name).unlink()
+        result = self.call("status")["data"]
+        self.assertTrue(result["installed"])
+        self.assertTrue(result["enabled"])
+        self.assertTrue(result["updateAvailable"])
+
     def test_reload_does_not_touch_bashrc(self):
         self.call("setup", "--confirm")
         original = self.bashrc.read_bytes()
@@ -303,6 +315,54 @@ class PluginTests(unittest.TestCase):
         (directory / "omarchy-chroma").symlink_to(self.base)
         self.call("setup", "--confirm", ok=False)
         self.assertFalse(self.install.exists())
+
+    def test_hint_dismiss_and_lesson_progress_state(self):
+        status = self.call("status")["data"]
+        self.assertEqual(status["dismissedHints"], [])
+        self.assertEqual(status["completedLessons"], [])
+
+        # Dismissing a hint is local UI state: no --confirm, no Bash change.
+        bashrc_before = self.bashrc.read_bytes()
+        self.call("dismiss", "--key", "bash-not-installed")
+        self.assertEqual(self.call("status")["data"]["dismissedHints"], ["bash-not-installed"])
+        self.call("dismiss", "--key", "bash-not-installed")
+        self.assertEqual(self.call("status")["data"]["dismissedHints"], ["bash-not-installed"])
+        self.assertEqual(self.bashrc.read_bytes(), bashrc_before)
+        self.assertFalse(self.install.exists())
+
+        # Unknown, traversal or oversized keys are refused and never written.
+        for bad in ("../evil", "UPPER", "", "x" * 60, "a b"):
+            result = self.call("dismiss", "--key", bad, ok=False)
+            self.assertIn("Unknown Chroma hint key", result["message"])
+        self.assertEqual(self.call("status")["data"]["dismissedHints"], ["bash-not-installed"])
+
+        # Lesson progress toggles and can be reset.
+        self.call("lesson", "--lesson", "L03")
+        self.assertEqual(self.call("status")["data"]["completedLessons"], ["L03"])
+        self.call("lesson", "--lesson", "L01")
+        self.assertEqual(self.call("status")["data"]["completedLessons"], ["L03", "L01"])
+        self.call("lesson", "--lesson", "L03")
+        self.assertEqual(self.call("status")["data"]["completedLessons"], ["L01"])
+        self.assertIn("Unknown Chroma lesson id",
+                      self.call("lesson", "--lesson", "L999999", ok=False)["message"])
+        self.call("progress")
+        self.assertEqual(self.call("status")["data"]["completedLessons"], [])
+        self.assertEqual(self.call("status")["data"]["dismissedHints"], ["bash-not-installed"])
+
+    def test_ui_state_survives_corrupt_or_wrong_version_files(self):
+        state = self.base / "state/omarchy-chroma"
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "hints.json").write_text("{not json", encoding="utf-8")
+        (state / "library.json").write_text('{"schemaVersion": 2, "completed": ["L01"]}',
+                                            encoding="utf-8")
+        status = self.call("status")["data"]
+        self.assertEqual(status["dismissedHints"], [])
+        self.assertEqual(status["completedLessons"], [])
+        # A later write repairs the file with the current schema.
+        self.call("dismiss", "--key", "low-contrast")
+        self.assertEqual(self.call("status")["data"]["dismissedHints"], ["low-contrast"])
+        self.assertEqual(json.loads((state / "hints.json").read_text())["schemaVersion"], 1)
+        self.assertEqual(list(state.glob(".chroma-*")), [])
 
     def test_timeout_stops_helpers(self):
         with self.assertRaisesRegex(RuntimeError, "timed out"):

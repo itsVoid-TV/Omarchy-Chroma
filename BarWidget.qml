@@ -1,6 +1,6 @@
 import QtQuick
 import Quickshell.Io
-import qs.Commons
+import qs.Commons as Commons
 import qs.Ui as Ui
 import "Model.js" as Model
 import "ui" as ChromaUi
@@ -62,13 +62,13 @@ Ui.BarWidget {
     text: ""
     iconComponent: Component {
       ChromaUi.BrandMark {
-        foreground: root.bar ? root.bar.foreground : Color.foreground
-        surface: root.bar ? root.bar.background : Color.background
-        violet: Color.accent
+        foreground: root.bar ? root.bar.foreground : Commons.Color.foreground
+        surface: root.bar ? root.bar.background : Commons.Color.background
+        violet: Commons.Color.accent
       }
     }
-    slotSize: Style.bar.statusSlot
-    fontSize: Style.font.body
+    slotSize: Commons.Style.bar.statusSlot
+    fontSize: Commons.Style.font.body
     tooltipText: "Chroma Studio · " + Model.statusLabel(controlBackend.snapshot)
     onPressed: root.toggle()
     Rectangle {
@@ -77,7 +77,7 @@ Ui.BarWidget {
       radius: 3
       anchors { right: parent.right; bottom: parent.bottom; margins: 3 }
       visible: controlBackend.snapshot.enabled === true
-      color: root.bar ? root.bar.foreground : Color.foreground
+      color: root.bar ? root.bar.foreground : Commons.Color.foreground
     }
   }
 }

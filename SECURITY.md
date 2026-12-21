@@ -73,14 +73,31 @@ reported theme-managed contrast minimum.
 The optional AI Stylist's local runtime path connects only to verified loopback
 HTTP endpoints, ignores proxy environment variables and refuses redirects.
 When an `opencode` CLI is installed, the wrapper may delegate the prompt to
-`opencode run --agent plan` only after displaying a clear notice that OpenCode's
-configured provider may be remote and obtaining explicit `y` confirmation once
-per Stylist session before the first OpenCode run. That confirmation covers
-follow-up messages in the same OpenCode session until exit; declining sends
-nothing. Chroma shows OpenCode's response but does not automatically execute
-commands from it. OpenCode's own permissions, provider configuration and
-network behavior apply to the delegated session. Chroma adds no telemetry and
-handles no API keys in either path.
+`opencode run --agent plan --format json` only after displaying a clear notice
+that OpenCode's configured provider may be remote and obtaining explicit `y`
+confirmation once per Stylist session before the first OpenCode run. That
+confirmation covers follow-up messages in the same OpenCode session until exit;
+declining sends nothing. Chroma shows OpenCode's response but does not
+automatically execute commands from it. OpenCode's own permissions, provider
+configuration and network behavior apply to the delegated session. Chroma adds
+no telemetry and handles no API keys in either path.
+
+Chroma never passes model output to a shell. Suggested commands are tokenised
+with `shlex` and executed as argv with a timeout, a 64 KiB combined output cap
+and process-group kill; a suggestion that needs shell features is refused
+instead of being rewritten. A model may instead answer with a fenced JSON
+proposal of whole files. Chroma validates every path (it must resolve inside the
+user's home directory, symlinks are refused), the number and size of files, the
+`colors.toml` shape and the raw foreground/background contrast, prints a unified
+diff, saves a backup under `~/.local/state/omarchy-chroma/backups/` and writes
+only after a separate explicit `y`. Both the dismiss/progress state and the
+proposal backups are written through the same atomic, symlink-guarded state
+path as the rest of the panel.
+
+The pinned `ble.sh` dependency is still downloaded from GitHub, size-bounded
+while being received and verified against a hard-coded SHA-256, but the
+verified archive is now extracted and activated directly. The downloaded script
+is never executed.
 
 Removing the widget does not run uninstall hooks or remove the Bash integration.
 Use its explicit removal action first if both should be removed. User settings,
