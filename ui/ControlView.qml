@@ -240,7 +240,7 @@ FocusScope {
           }
           Text {
             Layout.fillWidth: true
-            text: "Terminal colors, themes and local AI for Omarchy."
+            text: "Terminal colors, themes and AI Stylist for Omarchy."
             textFormat: Text.PlainText
             color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.65)
             font.family: root.fontFamily
@@ -687,7 +687,7 @@ FocusScope {
               {id: "L03", title: "Build a custom Omarchy theme", tags: ["theme", "colors.toml"], desc: "Create colors.toml + theme.name with proper contrast"},
               {id: "L04", title: "Write a semantic highlight rule", tags: ["parser", "advanced"], desc: "Extend lib/parser.bash for your own CLI tools"},
               {id: "L05", title: "Create an Omarchy plugin", tags: ["plugin", "qml", "bash"], desc: "Scaffold manifest.json, BarWidget, Backend, install.sh"},
-              {id: "L06", title: "Use the Chroma Stylist (AI)", tags: ["ai", "stylist", "ollama", "lmstudio"], desc: "Generate themes, configs, plugins with local AI"},
+              {id: "L06", title: "Use the Chroma Stylist (AI)", tags: ["ai", "stylist", "opencode", "ollama", "lmstudio"], desc: "Generate themes, configs, plugins with OpenCode or local AI"},
               {id: "L07", title: "Debug with chroma doctor/explain", tags: ["debug", "doctor"], desc: "Diagnose highlighting, theme, config issues"}
             ]
             Rectangle {

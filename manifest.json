@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.itsvoid-tv.command-chroma",
   "name": "Omarchy Chroma Studio",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "author": "itsVoid-TV",
   "license": "MIT",
-  "description": "Complete Styling Centre for Omarchy: semantic Bash highlighting, theme-aware contrast, native control panel, interactive lessons, Knowunity-style library, and the Chroma Stylist — your local AI theme engineer (Ollama, LM Studio, loopback OpenAI-compatible endpoints).",
+  "description": "Complete Styling Centre for Omarchy: semantic Bash highlighting, theme-aware contrast, native control panel, interactive lessons, Knowunity-style library, and the Chroma Stylist — AI theme engineer with OpenCode (explicit session consent) or local runtimes (Ollama, LM Studio, loopback OpenAI-compatible endpoints).",
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "BarWidget.qml" },
   "barWidget": {

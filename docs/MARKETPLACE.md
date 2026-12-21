@@ -17,6 +17,31 @@ and `manual-setup`; Bash setup remains an explicit terminal action. New commits
 do not inherit approval of that snapshot. Native Omarchy/Wayland acceptance
 remains open.
 
+## Revision 0.5.2
+
+Restores optional OpenCode CLI delegation through the informed-consent path
+requested in the 0.5.1 review:
+
+- `chroma-ai-agent.py` prefers OpenCode when the `opencode` executable is
+  available. Before the first `opencode run --agent plan`, it prints a notice
+  that OpenCode may send Chroma's prompt and the user's requests to its
+  configured remote/cloud provider and requires explicit `y` consent once per
+  Stylist session; declining sends nothing. That consent covers follow-up
+  messages in the same OpenCode session (targeted by session ID) until exit.
+- Interactive follow-ups reuse the session ID created for the Stylist instead
+  of continuing an arbitrary last OpenCode session; if the ID cannot be
+  determined, follow-ups are not sent. `--` separates message text from CLI
+  flags.
+- Chroma does not automatically execute commands from OpenCode replies; the
+  user reviews and runs suggestions. Loopback runtimes retain Chroma's dry-run
+  confirmation path. `CHROMA_AI_RUNTIME=auto|local|opencode` is validated
+  (unknown values exit 2) with runtime-specific no-runtime guidance, and local
+  Ollama, LM Studio and loopback OpenAI-compatible runtimes retain the existing
+  proxy-isolated, redirect-refusing loopback path.
+- README, manifest, prompt, UI copy, SECURITY and CHANGELOG no longer claim all
+  AI processing is local; they disclose the OpenCode remote-consent path while
+  keeping local runtimes loopback-only. No curl-pipe install commands are added.
+
 ## Revision 0.5.1
 
 The maintainer review of `131f9cee52aa5d840b753fdbdd3bc1c7d224f3c2`

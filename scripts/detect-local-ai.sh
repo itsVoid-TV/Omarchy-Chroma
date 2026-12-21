@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Detect a locally running AI runtime for the Omarchy Chroma Stylist.
-# Only loopback HTTP endpoints are detected. Cloud-capable CLI agents
-# (OpenCode, Codex, Claude Code, Antigravity) are intentionally not treated
-# as local runtimes. Only the three loopback APIs below are checked.
+# Only loopback HTTP endpoints are detected here. OpenCode CLI delegation is
+# handled separately by chroma-ai-agent.py and requires explicit consent.
+# Only the three loopback APIs below are checked.
 # Prints the first available runtime on stdout and exits 0, or exits 1 if none.
 # Output format: ollama | lmstudio | openai-compatible:http://127.0.0.1:8080
 set -euo pipefail
