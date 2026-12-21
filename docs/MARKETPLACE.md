@@ -17,6 +17,28 @@ and `manual-setup`; Bash setup remains an explicit terminal action. New commits
 do not inherit approval of that snapshot. Native Omarchy/Wayland acceptance
 remains open.
 
+## Verification status — 0.6.0
+
+The verify request [#18982](https://github.com/omacom/omarchy-plugin-marketplace/issues/18982)
+targets the merged 0.6.0 commit `47ff72554b9159c226a02bd90d7f66d57480aa07`.
+The automated security baseline ran at `2026-12-21T19:24:22Z` with **no
+findings** — the earlier `curl-pipe-shell` item is resolved by extracting the
+pinned, checksum-verified ble.sh archive directly instead of executing the
+downloaded script — and the update validation reported Quattro compatibility at
+the same commit. What remains is the marketplace maintainer step
+(`approved-and-verified`); the published snapshot stays at its previous commit
+until then.
+
+The listing keeps its `manual-setup` note, and that stays true for the reason
+below: `omarchy plugin add` installs and enables the *widget* through the
+standard path, while the Bash integration is deliberately a separate, reviewed
+terminal step (backup, review, explicit `y`). Omarchy's `default/bash/rc`
+sources only `$OMARCHY_PATH/default/bash/*` — there is no user-owned directory
+that an interactive shell picks up automatically — and `omarchy plugin enable`
+only registers and places a plugin without running hooks. Automating `.bashrc`
+changes would therefore mean silently editing the user's shell startup, which is
+exactly what the 0.5.1 review blocked and what SECURITY.md promises not to do.
+
 ## Revision 0.6.0
 
 Adds the panel/library truth pass, parser correctness and performance work, and
