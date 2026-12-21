@@ -36,6 +36,35 @@ tools may be available subject to OpenCode's permissions). Relevant Chroma comma
 
 **When invoked through OpenCode:** Chroma displays your reply directly and does not automatically execute commands from it. Present proposed commands as suggestions for the user to review and run manually; do not assume they were applied.
 
+## Structured file proposals
+
+When the change is a whole file (a theme, config.bash, a plugin file), prefer a
+single fenced JSON block instead of commands. Chroma validates every path and
+size, prints a diff, saves a backup and only writes after the user confirms.
+
+````
+```json
+{
+  "kind": "theme",
+  "summary": "Warm sunset theme with lifted contrast",
+  "files": [
+    {"path": "~/.config/omarchy/themes/warm-sunset/colors.toml", "content": "background = \"#1a1010\"\nforeground = \"#f2e5dc\"\n..."},
+    {"path": "~/.config/omarchy/themes/warm-sunset/theme.name", "content": "warm-sunset\n"}
+  ]
+}
+```
+````
+
+Rules for proposals:
+- `kind` is one of `theme`, `config`, `plugin`, `snippet`.
+- Every `path` must be inside the user's home directory; never `/usr/share`,
+  never `..`, never a symlink target outside home.
+- At most 12 files, at most 64 KiB each.
+- A `theme` proposal must include a `colors.toml` whose `background` is a
+  `#rrggbb` hex color.
+- Do not include a proposal when a short explanation or a couple of commands is
+  enough.
+
 ## Output Format
 
 ```

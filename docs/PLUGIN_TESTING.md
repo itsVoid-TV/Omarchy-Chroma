@@ -1,4 +1,4 @@
-# Testing Command Chroma 0.4.3
+# Testing Omarchy Chroma Studio 0.6.0
 
 The plugin is available from `main` and [listed in the Marketplace](https://omarchyplugins.com/plugin.html?id=io.github.itsvoid-tv.command-chroma).
 The [maintainer approved commit `7b04ed1`](https://github.com/omacom/omarchy-plugin-marketplace/issues/8501#issuecomment-5889406917)
@@ -141,6 +141,31 @@ use a complete reviewed local source, optionally selected with `--source DIR`.
   bracketed-paste option; the panel Doctor identifies its isolated shell scope.
 - [ ] Disable stops loading Chroma in a new terminal; re-enable restores it.
 - [ ] Theme reload reaches the next prompt in already loaded 0.4+ shells.
+- [ ] The Learn tab shows the bundled lessons; search ("colors.toml") narrows to
+  one lesson, a tag button filters, opening a lesson shows its full text, "Mark
+  complete" updates the "N of 7 complete" line, and reopening the panel keeps
+  that progress. A search with no match shows the empty state.
+- [ ] Dismissing the contextual hint and reopening the panel (or restarting the
+  shell) does not bring the same hint back; deleting
+  `~/.local/state/omarchy-chroma/hints.json` restores it.
+- [ ] With a German `~/.config/omarchy/language`, panel strings and lesson
+  labels render in German without renaming anything; switching back to `en`
+  re-renders without a restart.
+- [ ] The AI Stylist button opens a terminal and, with no runtime running, prints
+  the runtime guidance instead of hanging. `chroma ai` in a new terminal does the
+  same, and `chroma ai --models` lists loopback models or explains that none are
+  available.
+- [ ] With OpenCode installed, the first request prints the remote-provider
+  notice and waits; answering `n`/EOF sends nothing, answering `y` shows the
+  reply, and a follow-up continues the same session. Chroma never applies what
+  OpenCode printed by itself.
+- [ ] With a local runtime, a reply that proposes commands shows a dry-run list
+  and asks `y` before running anything as argv; a `|`/`>` suggestion is refused.
+  A fenced JSON proposal shows a diff and a backup path, writes only after `y`,
+  and refuses a path outside your home.
+- [ ] `install.sh` installs the pinned ble.sh without executing the downloaded
+  script: after a fresh standalone setup, `~/.local/share/blesh/ble.sh` exists
+  while no `.blesh-backup.*` directory is left behind.
 - [ ] Failed/missing dependencies show errors; the interface does not hang.
 - [ ] Remove Bash integration preserves unrelated `.bashrc` content, user color
   config, ble.sh and backups; a subsequent new terminal starts normally.
@@ -184,14 +209,20 @@ Terminal tests use real PTYs for consent, Escape, Ctrl-C, mode restoration and
 successful setup in isolated paths. CI builds `ttfx` at a pinned commit and tests
 the actual effect command and terminal flow, without installing it on a user's machine.
 ShellCheck, the pinned ble.sh and the pinned upstream palettes enable further
-checks. Qt rendering tests require Qt 6 Quick/Controls/Layouts/QtTest modules:
+checks. `omarchy-plugin-validate` runs as a gate when it is installed, and a
+grep guard fails on any unqualified `Color.`/`Style.`/`Util.` QML reference
+(Qt 6.12 makes a bare `Color.` ambiguous).
+`CHROMA_BENCH=1` additionally runs `tests/bench_parser.bash`; set
+`CHROMA_BENCH_MAX_MS` to make the parser benchmark a hard budget.
+Qt rendering tests require Qt 6 Quick/Controls/Layouts/QtTest modules:
 
 ```bash
 CHROMA_QMLTESTRUNNER=/usr/lib/qt6/bin/qmltestrunner bash tests/run.bash
 ```
 
-The Qt test writes `chroma-dark.png`, `chroma-light.png`, `chroma-narrow.png`, and
-`chroma-first-run.png`. These are control-panel fixtures, not live Omarchy screenshots.
+The Qt test writes `chroma-dark.png`, `chroma-light.png`, `chroma-narrow.png`,
+`chroma-first-run.png` and `chroma-learn.png`. These are control-panel fixtures,
+not live Omarchy screenshots.
 CI additionally captures the real installer in an xterm under Xvfb using
 `xvfb-run -a python3 tests/capture_terminal.py`. Its `chroma-terminal-installer.png`
 is an actual terminal screenshot in safe preview mode, not a generated mockup;

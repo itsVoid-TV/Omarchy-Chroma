@@ -1,5 +1,5 @@
 import QtQuick
-import qs.Commons
+import qs.Commons as Commons
 import qs.Ui as Ui
 import "ui" as ChromaUi
 
@@ -10,6 +10,13 @@ Ui.Panel {
   property var anchorItem: null
   property var hostWidget: null
   property var backend: null
+
+  // Panel strings come from the plugin's own flat JSON catalogs, falling back
+  // to English. The shell's language setting drives it without a restart.
+  Commons.Translations {
+    id: translations
+    directory: Qt.resolvedUrl("i18n")
+  }
 
   function open() {
     view.pendingAction = "";
@@ -29,8 +36,8 @@ Ui.Panel {
     bar: root.bar
     open: root.opened
     focusTarget: view
-    contentWidth: panel.fittedContentWidth(Style.space(600))
-    contentHeight: panel.cappedContentHeight(Style.space(650))
+    contentWidth: panel.fittedContentWidth(Commons.Style.space(600))
+    contentHeight: panel.cappedContentHeight(Commons.Style.space(650))
 
     ChromaUi.ControlView {
       id: view
@@ -40,13 +47,23 @@ Ui.Panel {
       failed: root.backend ? root.backend.failed : false
       message: root.backend ? root.backend.message : ""
       output: root.backend ? root.backend.output : ""
-      ink: Color.popups.text
-      surface: Color.popups.background
-      accent: Color.accent
-      fontFamily: Style.font.family
-      fontSize: Style.font.body
+      strings: translations
+      ink: Commons.Color.popups.text
+      surface: Commons.Color.popups.background
+      accent: Commons.Color.accent
+      fontFamily: Commons.Style.font.family
+      fontSize: Commons.Style.font.body
       onRequested: function(action, confirmed) {
         if (root.backend) root.backend.request(action, confirmed);
+      }
+      onHintDismissed: function(key) {
+        if (root.backend) root.backend.dismissHint(key);
+      }
+      onLessonToggled: function(lessonId) {
+        if (root.backend) root.backend.toggleLesson(lessonId);
+      }
+      onProgressReset: {
+        if (root.backend) root.backend.resetLessonProgress();
       }
       onCloseRequested: root.close()
     }

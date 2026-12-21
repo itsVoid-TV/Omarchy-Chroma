@@ -10,6 +10,15 @@ declare -ga CHROMA_TOKEN_VALUE=()
 declare -ga CHROMA_SPAN_START=()
 declare -ga CHROMA_SPAN_END=()
 declare -ga CHROMA_SPAN_CATEGORY=()
+declare -ga HEREDOC_RANGE_START=()
+declare -ga HEREDOC_RANGE_END=()
+
+# Fast-scan patterns for the tokenizer. A plain word run stops at whitespace,
+# either quote kind, backslash, dollar, backtick or a shell operator. The
+# double-quoted run additionally keeps spaces but stops at ", \ and $.
+# shellcheck disable=SC2016 # these are regexes, not expansions
+_chromarchy_plain_re=$'^([^[:space:]"\'\\$()&|<>{};`]+)'
+_chromarchy_dq_re='^([^"\\$]+)'
 
 chromarchy::is_operator_char() {
   [[ $1 == ';' || $1 == '&' || $1 == '|' || $1 == '(' || $1 == ')' ||
@@ -52,7 +61,7 @@ chromarchy::push_token() {
 }
 
 chromarchy::tokenize() {
-  local text=$1 len=${#1} i=0 start ch next op quote value comment_end
+  local text=$1 len=${#1} i=0 start ch next op quote value run comment_end
   CHROMA_TOKEN_START=()
   CHROMA_TOKEN_END=()
   CHROMA_TOKEN_KIND=()
@@ -117,10 +126,14 @@ chromarchy::tokenize() {
       if [[ $quote == "'" ]]; then
         if [[ $ch == "'" ]]; then
           quote=
-        else
-          value+=$ch
+          ((++i))
+          continue
         fi
-        ((++i))
+        # Consume the whole run up to the closing quote in one step.
+        run=${text:i}
+        run=${run%%\'*}
+        value+=$run
+        ((i += ${#run}))
         continue
       elif [[ $ch == '$' && ${text:i+1:1} == '{' ]]; then
         chromarchy::parameter_end "$text" "$i"
@@ -131,9 +144,18 @@ chromarchy::tokenize() {
         if [[ $ch == '"' ]]; then
           quote=
           ((++i))
+          continue
         elif [[ $ch == $'\\' ]] && ((i + 1 < len)); then
           value+=${text:i+1:1}
           ((i+=2))
+          continue
+        fi
+        if [[ ${text:i:64} =~ $_chromarchy_dq_re ]]; then
+          value+=${BASH_REMATCH[1]}
+          ((i += ${#BASH_REMATCH[1]}))
+        elif ((len - i > 64)) && [[ ${text:i} =~ $_chromarchy_dq_re ]]; then
+          value+=${BASH_REMATCH[1]}
+          ((i += ${#BASH_REMATCH[1]}))
         else
           value+=$ch
           ((++i))
@@ -151,6 +173,12 @@ chromarchy::tokenize() {
       elif [[ $ch == $'\\' ]] && ((i + 1 < len)); then
         value+=${text:i+1:1}
         ((i+=2))
+      elif [[ ${text:i:64} =~ $_chromarchy_plain_re ]]; then
+        value+=${BASH_REMATCH[1]}
+        ((i += ${#BASH_REMATCH[1]}))
+      elif ((len - i > 64)) && [[ ${text:i} =~ $_chromarchy_plain_re ]]; then
+        value+=${BASH_REMATCH[1]}
+        ((i += ${#BASH_REMATCH[1]}))
       else
         value+=$ch
         ((++i))
@@ -175,14 +203,21 @@ chromarchy::is_assignment() {
   [[ $1 =~ ^[a-zA-Z_][a-zA-Z0-9_]*= ]]
 }
 
-chromarchy::add_span_token() {
-  local token_index=$1 category=$2 i
-  local start end
-  [[ $token_index =~ ^[0-9]+$ && -n $category ]] || return 0
-  start=${CHROMA_TOKEN_START[token_index]}
-  end=${CHROMA_TOKEN_END[token_index]}
+chromarchy::add_span() {
+  local start=$1 end=$2 category=$3 i count=${#CHROMA_SPAN_START[@]}
+  [[ -n $category ]] || return 0
+  ((start < end)) || return 0
 
-  # One semantic style per token. Later, more specific decisions win.
+  # Spans are discovered in ascending order for almost every input, so the
+  # common case appends instead of rebuilding the arrays for every insertion.
+  if ((count == 0 || start > CHROMA_SPAN_START[count - 1])); then
+    CHROMA_SPAN_START+=("$start")
+    CHROMA_SPAN_END+=("$end")
+    CHROMA_SPAN_CATEGORY+=("$category")
+    return 0
+  fi
+
+  # One semantic style per range. Later, more specific decisions win.
   for i in "${!CHROMA_SPAN_START[@]}"; do
     if ((CHROMA_SPAN_START[i] == start && CHROMA_SPAN_END[i] == end)); then
       CHROMA_SPAN_CATEGORY[i]=$category
@@ -203,11 +238,19 @@ chromarchy::add_span_token() {
   CHROMA_SPAN_CATEGORY+=("$category")
 }
 
+chromarchy::add_span_token() {
+  local token_index=$1 category=$2
+  [[ $token_index =~ ^[0-9]+$ && -n $category ]] || return 0
+  chromarchy::add_span "${CHROMA_TOKEN_START[token_index]}" "${CHROMA_TOKEN_END[token_index]}" "$category"
+}
+
 chromarchy::array_contains() {
-  local needle=$1 array_name=$2 item
+  # Comparison is case-insensitive so CHROMA_EXTRA_* entries match however the
+  # user spelled them; the executable base name is already lowercased.
+  local needle=${1,,} array_name=$2 item
   local -n values=$array_name
   for item in "${values[@]}"; do
-    [[ $item == "$needle" ]] && return 0
+    [[ ${item,,} == "$needle" ]] && return 0
   done
   return 1
 }
@@ -547,6 +590,11 @@ chromarchy::classify_executable() {
           chromarchy::add_span_token "${_chromarchy_words_idx[container_group_pos]}" "$category"
         ;;
       make|gmake|cmake|ninja|meson|just|task|gradle|gradlew|mvn|ant|gcc|g++|clang|clang++|rustc|deno|node|npx)
+        category=build
+        ;;
+      bash|sh|dash|ash|zsh|fish|ksh|mksh|csh|tcsh|nu|elvish|xonsh)
+        # Make the shell invocation visible, but never interpret the -c script
+        # text that follows it: that is data, not Chroma's command to classify.
         category=build
         ;;
       cd|pushd|popd|dirs|pwd|ls|eza|exa|tree|zoxide|z)
@@ -901,11 +949,254 @@ chromarchy::classify_range() {
   chromarchy::classify_executable "$_chromarchy_unwrapped_pos"
 }
 
+# Collect the heredoc delimiters introduced on one line. $1 is the line, $2 the
+# offset at which a body would start (the following line), and $3/$4/$5 are
+# caller arrays receiving delimiters, `<<-` flags and body start offsets.
+chromarchy::heredoc_delims() {
+  local line=$1 offset=$2 i=0 len=${#1} ch word j strip
+  local -n out_delims=$3 out_strip=$4 out_start=$5
+  out_delims=()
+  out_strip=()
+  out_start=()
+  while ((i < len)); do
+    ch=${line:i:1}
+    if [[ $ch == "'" ]]; then
+      ((++i))
+      while ((i < len)) && [[ ${line:i:1} != "'" ]]; do ((++i)); done
+      ((i < len)) && ((++i))
+      continue
+    elif [[ $ch == '"' ]]; then
+      ((++i))
+      while ((i < len)) && [[ ${line:i:1} != '"' ]]; do
+        [[ ${line:i:1} == $'\\' ]] && ((++i))
+        ((++i))
+      done
+      ((i < len)) && ((++i))
+      continue
+    elif [[ $ch == $'\\' ]]; then
+      ((i+=2))
+      continue
+    elif [[ $ch == '#' && ( $i == 0 || ${line:i-1:1} == [[:space:]] ) ]]; then
+      break
+    elif [[ $ch == '<' && ${line:i+1:1} == '<' ]]; then
+      if [[ ${line:i+2:1} == '<' ]]; then
+        # `<<<` is a herestring, not a heredoc body.
+        ((i+=3))
+        continue
+      fi
+      j=$((i+2))
+      strip=0
+      if [[ ${line:j:1} == '-' ]]; then strip=1; ((++j)); fi
+      while ((j < len)) && [[ ${line:j:1} == [[:space:]] ]]; do ((++j)); done
+      word=
+      while ((j < len)); do
+        ch=${line:j:1}
+        case $ch in
+          [[:space:]]|';'|'&'|'|'|'<'|'>') break ;;
+        esac
+        word+=$ch
+        ((++j))
+      done
+      if [[ $word ]]; then
+        word=${word//\"/}
+        word=${word//\'/}
+        out_delims+=("$word")
+        out_strip+=("$strip")
+        out_start+=("$offset")
+      fi
+      i=$j
+      continue
+    fi
+    ((++i))
+  done
+}
+
+# Record the ranges of heredoc bodies so their contents are not classified as
+# commands. Supports << and <<- with quoted or bare delimiters, several
+# heredocs per line and an unterminated final body.
+chromarchy::heredoc_ranges() {
+  local text=$1
+  HEREDOC_RANGE_START=()
+  HEREDOC_RANGE_END=()
+  [[ $text == *'<<'* ]] || return 0
+  local pos=0 len=${#text} rest line line_len candidate idx
+  local -a delims=() strips=() starts=()
+  while ((pos < len)); do
+    rest=${text:pos}
+    line=${rest%%$'\n'*}
+    line_len=${#line}
+    if ((${#delims[@]})); then
+      candidate=$line
+      if [[ ${strips[0]} == 1 ]]; then
+        while [[ $candidate == $'\t'* ]]; do candidate=${candidate#$'\t'}; done
+      fi
+      if [[ $candidate == "${delims[0]}" ]]; then
+        HEREDOC_RANGE_START+=("${starts[0]}")
+        HEREDOC_RANGE_END+=("$pos")
+        delims=("${delims[@]:1}")
+        strips=("${strips[@]:1}")
+        starts=("${starts[@]:1}")
+      fi
+      ((pos += line_len))
+      ((pos < len)) && ((++pos))
+      continue
+    fi
+    chromarchy::heredoc_delims "$line" "$((pos + line_len + 1))" delims strips starts
+    ((pos += line_len))
+    ((pos < len)) && ((++pos))
+  done
+  for idx in "${!delims[@]}"; do
+    HEREDOC_RANGE_START+=("${starts[idx]}")
+    HEREDOC_RANGE_END+=("$len")
+  done
+}
+
+# The index just past the `)` that closes the `$(` at $2, and whether it closed.
+chromarchy::command_sub_end() {
+  local text=$1 i=$(($2 + 2)) depth=1 ch quote='' len=${#1}
+  _chromarchy_sub_end=$len
+  _chromarchy_sub_closed=0
+  while ((i < len)); do
+    ch=${text:i:1}
+    if [[ $ch == $'\\' ]]; then
+      ((i+=2))
+      continue
+    fi
+    if [[ -n $quote ]]; then
+      [[ $ch == "$quote" ]] && quote=
+      ((++i))
+      continue
+    fi
+    if [[ $ch == "'" || $ch == '"' ]]; then
+      quote=$ch
+    elif [[ $ch == '(' ]]; then
+      ((++depth))
+    elif [[ $ch == ')' ]]; then
+      ((--depth))
+      if ((depth == 0)); then
+        ((++i))
+        _chromarchy_sub_end=$i
+        _chromarchy_sub_closed=1
+        return 0
+      fi
+    fi
+    ((++i))
+  done
+  return 0
+}
+
+# Classify a nested command into the outer span list, shifted by its offset.
+chromarchy::classify_nested() {
+  local inner=$1 offset=$2 i
+  local -a keep_s=("${CHROMA_SPAN_START[@]}") keep_e=("${CHROMA_SPAN_END[@]}") keep_c=("${CHROMA_SPAN_CATEGORY[@]}")
+  local -a keep_hs=("${HEREDOC_RANGE_START[@]}") keep_he=("${HEREDOC_RANGE_END[@]}")
+  chromarchy::classify_line "$inner"
+  local -a add_s=("${CHROMA_SPAN_START[@]}") add_e=("${CHROMA_SPAN_END[@]}") add_c=("${CHROMA_SPAN_CATEGORY[@]}")
+  CHROMA_SPAN_START=("${keep_s[@]}")
+  CHROMA_SPAN_END=("${keep_e[@]}")
+  CHROMA_SPAN_CATEGORY=("${keep_c[@]}")
+  HEREDOC_RANGE_START=("${keep_hs[@]}")
+  HEREDOC_RANGE_END=("${keep_he[@]}")
+  for i in "${!add_s[@]}"; do
+    chromarchy::add_span "$((add_s[i] + offset))" "$((add_e[i] + offset))" "${add_c[i]}"
+  done
+}
+
+# Double quotes keep `$(...)` as ordinary word text, so the tokenizer never
+# looks inside. Find those substitutions in word tokens and classify the inner
+# command in place. Single-quoted text is data and is left untouched.
+chromarchy::classify_substitutions() {
+  local text=$1 i pos seg_len seg j quote ch start inner
+  # shellcheck disable=SC2016 # a literal $(, not an expansion
+  [[ $text == *'$('* ]] || return 0
+  local -a texts=() offsets=()
+  for i in "${!CHROMA_TOKEN_KIND[@]}"; do
+    [[ ${CHROMA_TOKEN_KIND[i]} == word ]] || continue
+    pos=${CHROMA_TOKEN_START[i]}
+    seg_len=$((CHROMA_TOKEN_END[i] - pos))
+    seg=${text:pos:seg_len}
+    # shellcheck disable=SC2016 # a literal $(, not an expansion
+    [[ $seg == *'$('* ]] || continue
+    quote=
+    j=0
+    while ((j < seg_len)); do
+      ch=${seg:j:1}
+      if [[ $ch == $'\\' ]]; then
+        ((j+=2))
+        continue
+      fi
+      if [[ -n $quote ]]; then
+        if [[ $ch == "$quote" ]]; then
+          quote=
+          ((++j))
+          continue
+        fi
+        if [[ $quote == '"' && $ch == '$' && ${seg:j+1:1} == '(' ]]; then
+          chromarchy::command_sub_end "$seg" "$j"
+          if ((_chromarchy_sub_closed)); then
+            start=$((j + 2))
+            inner=${seg:start:_chromarchy_sub_end-start-1}
+            if [[ $inner ]]; then
+              texts+=("$inner")
+              offsets+=("$((pos + start))")
+            fi
+          fi
+          j=$_chromarchy_sub_end
+          continue
+        fi
+        ((++j))
+        continue
+      fi
+      [[ $ch == "'" || $ch == '"' ]] && quote=$ch
+      ((++j))
+    done
+  done
+  ((${#texts[@]})) || return 0
+  for i in "${!texts[@]}"; do
+    chromarchy::classify_nested "${texts[i]}" "${offsets[i]}"
+  done
+}
+
+# Drop any span that starts inside a suppressed heredoc body.
+chromarchy::drop_suppressed_spans() {
+  ((${#HEREDOC_RANGE_START[@]})) || return 0
+  local i j start keep
+  local -a keep_s=() keep_e=() keep_c=()
+  for i in "${!CHROMA_SPAN_START[@]}"; do
+    start=${CHROMA_SPAN_START[i]}
+    keep=1
+    for j in "${!HEREDOC_RANGE_START[@]}"; do
+      if ((start >= HEREDOC_RANGE_START[j] && start < HEREDOC_RANGE_END[j])); then
+        keep=0
+        break
+      fi
+    done
+    ((keep)) || continue
+    keep_s+=("${CHROMA_SPAN_START[i]}")
+    keep_e+=("${CHROMA_SPAN_END[i]}")
+    keep_c+=("${CHROMA_SPAN_CATEGORY[i]}")
+  done
+  CHROMA_SPAN_START=("${keep_s[@]}")
+  CHROMA_SPAN_END=("${keep_e[@]}")
+  CHROMA_SPAN_CATEGORY=("${keep_c[@]}")
+}
+
 chromarchy::classify_line() {
   local text=$1 i segment_start=0 count
+  local chromarchy_chars=${#text}
+  # Bash's substring and length operations are several times faster under the C
+  # locale, and every shell command is effectively ASCII. Detect ASCII by
+  # comparing the character count (caller locale) with the byte count (C); for
+  # non-ASCII input the caller's locale is kept so offsets stay
+  # character-based and ble.sh's selection layer stays aligned.
+  local LC_ALL
+  LC_ALL=C
+  local chromarchy_bytes=${#text}
+  [[ $chromarchy_chars == "$chromarchy_bytes" ]] || unset LC_ALL
   CHROMA_SPAN_START=()
   CHROMA_SPAN_END=()
   CHROMA_SPAN_CATEGORY=()
+  chromarchy::heredoc_ranges "$text"
   chromarchy::tokenize "$text"
   count=${#CHROMA_TOKEN_KIND[@]}
 
@@ -919,6 +1210,8 @@ chromarchy::classify_line() {
     fi
   done
   chromarchy::classify_range "$segment_start" "$count"
+  chromarchy::classify_substitutions "$text"
+  chromarchy::drop_suppressed_spans
 }
 
 chromarchy::explain() {

@@ -46,6 +46,28 @@ Item {
     runner.running = true;
   }
 
+  // Panel-local state (dismissed hints, lesson progress) is saved through the
+  // same fixed-argv helper. These actions never change the Bash integration, so
+  // they run quietly in the background and refresh the passive status after.
+  function dismissHint(key) {
+    if (!key) return;
+    runLocal(["python3", root.helper, "dismiss", "--key", key]);
+  }
+
+  function toggleLesson(lessonId) {
+    if (!lessonId) return;
+    runLocal(["python3", root.helper, "lesson", "--lesson", lessonId]);
+  }
+
+  function resetLessonProgress() {
+    runLocal(["python3", root.helper, "progress"]);
+  }
+
+  function runLocal(argv) {
+    localRunner.command = argv;
+    localRunner.running = true;
+  }
+
   function finish(code, text, errorText) {
     watchdog.stop();
     root.busy = false;
@@ -83,6 +105,23 @@ Item {
     stdout: StdioCollector { id: stdoutCollector; waitForEnd: true }
     stderr: StdioCollector { id: stderrCollector; waitForEnd: true }
     onExited: function(code) { root.finish(code, stdoutCollector.text, stderrCollector.text); }
+  }
+
+  Process {
+    id: localRunner
+    stdout: StdioCollector { id: localStdout; waitForEnd: true }
+    stderr: StdioCollector { id: localStderr; waitForEnd: true }
+    onExited: function(code) {
+      if (code === 0) { root.request("status", false); return; }
+      // A stale snapshot must not hide the failure; show it in the panel.
+      try {
+        var reply = JSON.parse(localStdout.text);
+        root.message = reply && reply.message ? reply.message : "Could not save the panel state.";
+      } catch (error) {
+        root.message = "Could not save the panel state.";
+      }
+      root.failed = true;
+    }
   }
 
   Timer {

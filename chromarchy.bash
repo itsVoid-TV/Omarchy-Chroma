@@ -13,7 +13,7 @@ CHROMA_ROOT=$(builtin cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && builtin pwd -
   printf 'Omarchy Chroma: could not resolve its installation directory.\n' >&2
   return 1
 }
-CHROMA_VERSION=0.5.2
+CHROMA_VERSION=0.6.0
 _chromarchy_should_attach=0
 
 for _chromarchy_required in \
@@ -253,6 +253,15 @@ chroma() {
       shift
       chromarchy::explain "$@"
       ;;
+    ai|stylist)
+      shift
+      if [[ -r $CHROMA_ROOT/scripts/chroma-ai-agent.py ]] && command -v python3 &>/dev/null; then
+        python3 "$CHROMA_ROOT/scripts/chroma-ai-agent.py" --interactive "$@"
+      else
+        printf 'Omarchy Chroma: the AI Stylist needs python3 and the bundled scripts folder.\n' >&2
+        return 1
+      fi
+      ;;
     version|--version|-v) printf 'Omarchy Chroma %s\n' "$CHROMA_VERSION" ;;
     help|--help|-h)
       printf '%s\n' \
@@ -262,6 +271,7 @@ chroma() {
         '  legend                 Show semantic colors and examples' \
         '  doctor                 Diagnose the live shell integration' \
         '  explain COMMAND...     Explain highlights without running the command' \
+        '  ai [REQUEST]           Open the AI Stylist (OpenCode or a local runtime)' \
         '  reload                 Reload the active Omarchy theme' \
         '  version                Print the installed version' \
         '  help                   Show this help'

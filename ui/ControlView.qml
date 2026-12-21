@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../Model.js" as Model
+import "Lessons.js" as Lessons
 
 FocusScope {
   id: root
@@ -29,9 +30,57 @@ FocusScope {
   // BTW Hint system
   property var btwHint: null
   property bool showBtw: false
+  // Optional translation object (qs.Commons Translations). Null in tests and
+  // any host without the shell catalogs, in which case the English fallback
+  // passed to t() is used.
+  property var strings: null
+  // Learn & library state. Lesson data comes from the bundled Lessons.js model.
+  property string learnQuery: ""
+  property string learnTag: ""
+  property string activeLessonId: ""
   readonly property var paletteInfo: snapshot.palette || ({})
+  readonly property var dismissedHints: (root.snapshot && root.snapshot.dismissedHints) || []
+  readonly property var completedLessons: (root.snapshot && root.snapshot.completedLessons) || []
+  readonly property var visibleLessons: Lessons.filter(root.learnQuery, root.learnTag)
+  readonly property var lessonTags: Lessons.tagList()
+  readonly property var activeLesson: Lessons.byId(root.activeLessonId)
   signal requested(string action, bool confirmed)
+  signal hintDismissed(string key)
+  signal lessonToggled(string lessonId)
+  signal progressReset()
   signal closeRequested()
+
+  // Translation lookup with a plain English fallback so the panel, the
+  // headless QML tests and any host without a catalog all render real text.
+  function t(key, fallback) {
+    if (root.strings && typeof root.strings.t === "function")
+      return root.strings.t(key, fallback);
+    return fallback;
+  }
+
+  // Replace %1, %2, ... without depending on QML string formatting.
+  function fill(template, values) {
+    var out = String(template);
+    for (var i = 0; i < values.length; i++)
+      out = out.split("%" + (i + 1)).join(String(values[i]));
+    return out;
+  }
+
+  function isLessonComplete(lessonId) {
+    return Lessons.isComplete(lessonId, root.completedLessons);
+  }
+
+  function openLesson(lessonId) {
+    root.activeLessonId = lessonId;
+  }
+
+  function closeLesson() {
+    root.activeLessonId = "";
+  }
+
+  function toggleLesson(lessonId) {
+    root.lessonToggled(lessonId);
+  }
 
   function withAlpha(colorValue, opacity) {
     var value = Qt.darker(colorValue, 1.0);
@@ -49,23 +98,28 @@ FocusScope {
     if (!s) return;
 
     // Hint: Theme integration disabled but theme exists
-    if (s.palette && s.palette.source === "omarchy" && s.configPath) {
+    if (s.palette && s.palette.source !== "omarchy" && s.configPath) {
       hints.push({
-        title: "Theme integration is off",
-        body: "Your Omarchy theme (" + (s.palette.name || "current") + ") isn't being used for highlighting. Enable it in config.bash.",
+        title: root.t("hint.themeOff.title", "Theme integration is off"),
+        body: root.fill(root.t("hint.themeOff.body",
+          "Your Omarchy theme (%1) isn't being used for highlighting. Enable it in config.bash."),
+          [(s.palette.name || "current")]),
         lesson: "L02",
         action: "learn",
         key: "theme-integration-off"
       });
     }
 
-    // Hint: Low contrast detected
+    // Hint: Low contrast detected, measured against the configured minimum
     if (s.palette && s.palette.worst && s.palette.worst !== "unknown") {
       var worst = parseFloat(s.palette.worst);
-      if (worst < 5.5) {
+      var target = parseFloat(s.palette.minimum || 5.5);
+      if (!isNaN(worst) && !isNaN(target) && worst < target) {
         hints.push({
-          title: "Low contrast detected",
-          body: "Worst contrast is " + s.palette.worst + ":1 (target 5.5:1). Chroma can auto-lift colors, or you can set custom styles.",
+          title: root.t("hint.lowContrast.title", "Low contrast detected"),
+          body: root.fill(root.t("hint.lowContrast.body",
+            "Worst contrast is %1:1 (target %2:1). Chroma can auto-lift colors, or you can set custom styles."),
+            [Number(worst).toFixed(3), Number(target).toFixed(1)]),
           lesson: "L02",
           action: "learn",
           key: "low-contrast"
@@ -73,11 +127,12 @@ FocusScope {
       }
     }
 
-    // Hint: Bash not installed but widget enabled
-    if (s.installed !== true && s.enabled === true) {
+    // Hint: widget active but the Bash integration is not installed
+    if (s.installed !== true) {
       hints.push({
-        title: "Bash integration not installed",
-        body: "The widget is active but semantic highlighting won't work until you run Set up in terminal.",
+        title: root.t("hint.notInstalled.title", "Bash integration not installed"),
+        body: root.t("hint.notInstalled.body",
+          "The widget is active but semantic highlighting won't work until you run Set up in terminal."),
         lesson: "L01",
         action: "setup",
         key: "bash-not-installed"
@@ -87,8 +142,9 @@ FocusScope {
     // Hint: Update available
     if (s.updateAvailable === true) {
       hints.push({
-        title: "Bash update available",
-        body: "Plugin updated but Bash code is outdated. Run Set up in terminal to get the latest highlighting rules.",
+        title: root.t("hint.update.title", "Bash update available"),
+        body: root.t("hint.update.body",
+          "Plugin updated but Bash code is outdated. Run Set up in terminal to get the latest highlighting rules."),
         lesson: "L01",
         action: "setup",
         key: "bash-update-available"
@@ -98,8 +154,9 @@ FocusScope {
     // Hint: ble.sh missing
     if (s.blePath === "" || s.blePath === undefined) {
       hints.push({
-        title: "ble.sh not found",
-        body: "The line editor dependency is missing. Set up in terminal downloads a pinned, verified build automatically.",
+        title: root.t("hint.blesh.title", "ble.sh not found"),
+        body: root.t("hint.blesh.body",
+          "The line editor dependency is missing. Set up in terminal downloads a pinned, verified build automatically."),
         lesson: "L01",
         action: "setup",
         key: "blesh-missing"
@@ -109,8 +166,9 @@ FocusScope {
     // Hint: Malformed .bashrc
     if (s.malformed === true) {
       hints.push({
-        title: "Malformed .bashrc loader",
-        body: "The Chroma block in .bashrc is corrupted. Run Set up in terminal to repair it safely.",
+        title: root.t("hint.malformed.title", "Malformed .bashrc loader"),
+        body: root.t("hint.malformed.body",
+          "The Chroma block in .bashrc is corrupted. Run Set up in terminal to repair it safely."),
         lesson: "L01",
         action: "setup",
         key: "bashrc-malformed"
@@ -120,8 +178,9 @@ FocusScope {
     // Hint: Disabled but installed
     if (s.paused === true && s.installed === true) {
       hints.push({
-        title: "Chroma is paused",
-        body: "Highlighting is disabled for new terminals. Click Enable to turn it back on.",
+        title: root.t("hint.paused.title", "Chroma is paused"),
+        body: root.t("hint.paused.body",
+          "Highlighting is disabled for new terminals. Click Enable to turn it back on."),
         lesson: "L01",
         action: "enable",
         key: "chroma-paused"
@@ -130,13 +189,26 @@ FocusScope {
 
     if (hints.length === 0) return;
 
+    // A dismissed hint stays dismissed across sessions. Read the persisted
+    // keys from the new snapshot directly: the derived `dismissedHints`
+    // binding may not have re-evaluated yet when this handler runs.
+    var dismissed = (s.dismissedHints && s.dismissedHints.length) ? s.dismissedHints : [];
+    var pending = [];
+    for (var h = 0; h < hints.length; h++) {
+      if (dismissed.indexOf(hints[h].key) < 0) pending.push(hints[h]);
+    }
+    if (pending.length === 0) return;
+
     // Pick one hint (could add randomization or priority later)
-    var hint = hints[0];
+    var hint = pending[0];
     root.btwHint = hint;
     root.showBtw = true;
   }
 
+  onDismissedHintsChanged: root.maybeShowBtwHint()
+
   function dismissBtwHint() {
+    if (root.btwHint && root.btwHint.key) root.hintDismissed(root.btwHint.key);
     root.showBtw = false;
     root.btwHint = null;
   }
@@ -182,6 +254,7 @@ FocusScope {
       root.forceActiveFocus();
     }
     else if (root.showLegend) root.showLegend = false;
+    else if (root.activeLessonId !== "") root.closeLesson();
     else if (root.showLearn) root.showLearn = false;
     else if (root.showBtw) root.dismissBtwHint();
     else root.closeRequested();
@@ -192,10 +265,26 @@ FocusScope {
   property bool panelFocused: false
   onPanelFocusedChanged: {
     if (root.panelFocused && !root.busy) {
-      // Set initial focus to first actionable element
-      var firstAction = root.contentColumn.children.find(function(c) { return c.objectName && c.objectName.indexOf("action-") === 0; });
+      // The action buttons live under GridLayout > Repeater, so search the
+      // whole subtree rather than only the column's direct children.
+      var firstAction = root.findActionButton(root);
       if (firstAction) firstAction.forceActiveFocus();
     }
+  }
+
+  function findActionButton(item) {
+    if (!item) return null;
+    var kids = item.children || [];
+    for (var i = 0; i < kids.length; i++) {
+      var child = kids[i];
+      if (!child) continue;
+      if (child.objectName && child.objectName.indexOf("action-") === 0
+          && child.enabled !== false && child.visible !== false && child.width > 0)
+        return child;
+      var nested = root.findActionButton(child);
+      if (nested) return nested;
+    }
+    return null;
   }
 
   ScrollView {
@@ -398,7 +487,7 @@ FocusScope {
               wrapMode: Text.WordWrap
             }
             ActionButton {
-              text: "Dismiss"
+              text: root.t("hint.dismiss", "Dismiss")
               Layout.preferredHeight: 32
               font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
               ink: root.ink; surface: root.surface; accent: root.accent
@@ -418,8 +507,11 @@ FocusScope {
             Layout.alignment: Qt.AlignLeft
             Layout.preferredHeight: 32
             text: root.btwHint
-                  ? (root.btwHint.action === "learn" ? "Open lesson " + root.btwHint.lesson
-                      : (root.btwHint.action === "enable" ? "Enable Chroma" : "Open setup"))
+                  ? (root.btwHint.action === "learn"
+                      ? root.fill(root.t("hint.openLesson", "Open lesson %1"), [root.btwHint.lesson])
+                      : (root.btwHint.action === "enable"
+                          ? root.t("hint.enableChroma", "Enable Chroma")
+                          : root.t("hint.openSetup", "Open setup")))
                   : ""
             font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
             ink: root.ink; surface: root.surface; accent: root.accent
@@ -433,7 +525,7 @@ FocusScope {
         Layout.fillWidth: true
         spacing: 8
         Text {
-          text: "Actions"
+          text: root.t("panel.actions", "Actions")
           color: root.ink
           font { family: root.fontFamily; pixelSize: root.fontSize; weight: Font.DemiBold }
         }
@@ -444,14 +536,14 @@ FocusScope {
           columnSpacing: 8
           Repeater {
             model: [
-              {action: "setup", label: "Set up in terminal"},
-              {action: "toggle", label: ""},
-              {action: "reload", label: "Reload theme"},
-              {action: "doctor", label: "Run diagnostics"},
-              {action: "legend", label: "Color legend"},
-              {action: "inspect", label: "Refresh status"},
-              {action: "ai", label: "Open AI Stylist"},
-              {action: "learn", label: "Learn & library"}
+              {action: "setup", key: "panel.setup", en: "Set up in terminal"},
+              {action: "toggle", key: "", en: ""},
+              {action: "reload", key: "panel.reload", en: "Reload theme"},
+              {action: "doctor", key: "panel.doctor", en: "Run diagnostics"},
+              {action: "legend", key: "panel.legend", en: "Color legend"},
+              {action: "inspect", key: "panel.inspect", en: "Refresh status"},
+              {action: "ai", key: "panel.ai", en: "Open AI Stylist"},
+              {action: "learn", key: "panel.learn", en: "Learn & library"}
             ]
             ActionButton {
               required property var modelData
@@ -460,8 +552,10 @@ FocusScope {
               Layout.preferredWidth: 1
               Layout.minimumHeight: 40
               text: modelData.action === "toggle"
-                    ? (root.snapshot.paused ? "Enable highlighting" : "Pause highlighting")
-                    : modelData.label
+                    ? (root.snapshot.paused
+                        ? root.t("panel.enable", "Enable highlighting")
+                        : root.t("panel.disable", "Pause highlighting"))
+                    : root.t(modelData.key, modelData.en)
               ink: root.ink
               surface: root.surface
               accent: root.accent
@@ -654,73 +748,215 @@ FocusScope {
           Layout.fillWidth: true
           Text {
             Layout.fillWidth: true
-            text: "Learn & library"
+            text: root.t("learn.title", "Learn & library")
             textFormat: Text.PlainText
             color: root.ink
             font { family: root.fontFamily; pixelSize: root.fontSize; bold: true }
             wrapMode: Text.WordWrap
           }
           ActionButton {
-            text: "× Close"
+            objectName: "learn-close"
+            text: root.t("learn.close", "\u00d7 Close")
             Layout.preferredHeight: 32
             Layout.minimumWidth: 80
             font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
             ink: root.ink; surface: root.surface; accent: root.accent
-            onClicked: root.showLearn = false
+            onClicked: { root.activeLessonId = ""; root.showLearn = false; }
             Accessible.name: "Close library"
           }
         }
         Text {
           Layout.fillWidth: true
-          text: "Short lessons for setup, themes, semantic highlighting and plugin development."
+          text: root.t("learn.intro", "Short lessons for setup, themes, semantic highlighting and plugin development.")
           textFormat: Text.PlainText
           color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.6)
           font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
           wrapMode: Text.WordWrap
         }
+        RowLayout {
+          Layout.fillWidth: true
+          Text {
+            objectName: "learn-progress"
+            Layout.fillWidth: true
+            text: root.fill(root.t("learn.progress", "%1 of %2 lessons complete"),
+                            [Lessons.completedCount(root.completedLessons), Lessons.all().length])
+            textFormat: Text.PlainText
+            color: root.ink
+            font { family: root.fontFamily; pixelSize: root.fontSize - 1; bold: true }
+            wrapMode: Text.WordWrap
+          }
+          ActionButton {
+            objectName: "learn-reset"
+            visible: Lessons.completedCount(root.completedLessons) > 0
+            text: root.t("learn.reset", "Reset progress")
+            Layout.preferredHeight: 32
+            font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
+            ink: root.ink; surface: root.surface; accent: root.accent
+            onClicked: root.progressReset()
+            Accessible.name: "Reset lesson progress"
+          }
+        }
+        Text {
+          objectName: "learn-next"
+          Layout.fillWidth: true
+          visible: Lessons.nextIncomplete(root.completedLessons) !== null
+          text: Lessons.nextIncomplete(root.completedLessons) !== null
+                ? root.fill(root.t("learn.next", "Next up: %1"),
+                            [Lessons.nextIncomplete(root.completedLessons).id + " " +
+                             Lessons.nextIncomplete(root.completedLessons).title])
+                : ""
+          textFormat: Text.PlainText
+          color: root.accent
+          font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
+          wrapMode: Text.WordWrap
+        }
+
+        // Single-lesson detail view
+        Rectangle {
+          Layout.fillWidth: true
+          visible: root.activeLesson !== null
+          implicitHeight: detailColumn.implicitHeight + 24
+          radius: 8
+          color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.07)
+          border { color: root.border; width: 1 }
+          ColumnLayout {
+            id: detailColumn
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
+            spacing: 8
+            Text {
+              objectName: "lesson-detail-title"
+              Layout.fillWidth: true
+              text: root.activeLesson ? root.activeLesson.id + "  " + root.activeLesson.title : ""
+              textFormat: Text.PlainText
+              color: root.ink
+              font { family: root.fontFamily; pixelSize: root.fontSize + 2; bold: true }
+              wrapMode: Text.WordWrap
+            }
+            Text {
+              objectName: "lesson-detail-body"
+              Layout.fillWidth: true
+              text: root.activeLesson ? root.activeLesson.body : ""
+              textFormat: Text.PlainText
+              color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.82)
+              font { family: root.fontFamily; pixelSize: root.fontSize }
+              wrapMode: Text.WordWrap
+            }
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: 8
+              ActionButton {
+                objectName: "lesson-detail-complete"
+                Layout.fillWidth: true
+                text: root.activeLesson && root.isLessonComplete(root.activeLesson.id)
+                      ? root.t("learn.markIncomplete", "Mark unfinished")
+                      : root.t("learn.markComplete", "Mark complete")
+                font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
+                ink: root.ink; surface: root.surface; accent: root.accent
+                onClicked: { if (root.activeLesson) root.toggleLesson(root.activeLesson.id); }
+                Accessible.name: "Toggle lesson completion"
+              }
+              ActionButton {
+                objectName: "lesson-detail-back"
+                Layout.fillWidth: true
+                text: root.t("learn.back", "Back to list")
+                font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
+                ink: root.ink; surface: root.surface; accent: root.accent
+                onClicked: root.closeLesson()
+                Accessible.name: "Back to lesson list"
+              }
+            }
+          }
+        }
+
+        // Search and tag filter
+        TextField {
+          id: learnSearch
+          objectName: "learn-search"
+          Layout.fillWidth: true
+          placeholderText: root.t("learn.search", "Search lessons, tags or text")
+          selectByMouse: true
+          color: root.ink
+          font { family: root.fontFamily; pixelSize: root.fontSize }
+          background: Rectangle {
+            color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.05)
+            radius: 6
+            border { color: root.border; width: 1 }
+          }
+          onTextChanged: root.learnQuery = text
+          Accessible.name: "Search lessons"
+        }
+        Flow {
+          Layout.fillWidth: true
+          spacing: 6
+          Repeater {
+            model: [""].concat(root.lessonTags)
+            ActionButton {
+              required property var modelData
+              objectName: "learn-tag-" + (modelData === "" ? "all" : modelData)
+              text: modelData === "" ? root.t("learn.allTags", "All") : "#" + modelData
+              emphasized: root.learnTag === modelData
+              ink: root.ink; surface: root.surface; accent: root.accent
+              font { family: root.fontFamily; pixelSize: root.fontSize - 2 }
+              onClicked: root.learnTag = modelData
+              Accessible.name: "Filter by tag " + modelData
+            }
+          }
+        }
+
+        // Lesson cards
         ColumnLayout {
+          Layout.fillWidth: true
           spacing: 8
           Repeater {
-            model: [
-              {id: "L01", title: "Install & verify Chroma", tags: ["setup", "basics"], desc: "Run the terminal installer and verify with chroma doctor"},
-              {id: "L02", title: "Read & write config.bash", tags: ["config", "styles"], desc: "Customize CHROMA_STYLES, extra commands, contrast target"},
-              {id: "L03", title: "Build a custom Omarchy theme", tags: ["theme", "colors.toml"], desc: "Create colors.toml + theme.name with proper contrast"},
-              {id: "L04", title: "Write a semantic highlight rule", tags: ["parser", "advanced"], desc: "Extend lib/parser.bash for your own CLI tools"},
-              {id: "L05", title: "Create an Omarchy plugin", tags: ["plugin", "qml", "bash"], desc: "Scaffold manifest.json, BarWidget, Backend, install.sh"},
-              {id: "L06", title: "Use the Chroma Stylist (AI)", tags: ["ai", "stylist", "opencode", "ollama", "lmstudio"], desc: "Generate themes, configs, plugins with OpenCode or local AI"},
-              {id: "L07", title: "Debug with chroma doctor/explain", tags: ["debug", "doctor"], desc: "Diagnose highlighting, theme, config issues"}
-            ]
+            model: root.visibleLessons
             Rectangle {
               required property var modelData
               Layout.fillWidth: true
-              implicitHeight: lessonColumn.implicitHeight + 16
+              implicitHeight: cardColumn.implicitHeight + 16
               radius: 8
               color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.035)
               border { color: root.border; width: 1 }
               ColumnLayout {
-                id: lessonColumn
+                id: cardColumn
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
                 spacing: 6
                 RowLayout {
                   Layout.fillWidth: true
-                  Text {
+                  ActionButton {
+                    objectName: "lesson-open-" + modelData.id
                     Layout.fillWidth: true
+                    Layout.minimumHeight: 36
                     text: modelData.id + "  " + modelData.title
-                    textFormat: Text.PlainText
-                    color: root.ink
+                          + (root.isLessonComplete(modelData.id)
+                              ? "  " + root.t("learn.completeBadge", "\u2713 Complete") : "")
+                    emphasized: root.isLessonComplete(modelData.id)
+                    ink: root.ink; surface: root.surface; accent: root.accent
                     font { family: root.fontFamily; pixelSize: root.fontSize; bold: true }
-                    wrapMode: Text.WordWrap
+                    onClicked: root.openLesson(modelData.id)
+                    Accessible.name: "Open lesson " + modelData.id
+                  }
+                  ActionButton {
+                    objectName: "lesson-complete-" + modelData.id
+                    Layout.preferredHeight: 36
+                    text: root.isLessonComplete(modelData.id)
+                          ? root.t("learn.markIncomplete", "Mark unfinished")
+                          : root.t("learn.markComplete", "Mark complete")
+                    ink: root.ink; surface: root.surface; accent: root.accent
+                    font { family: root.fontFamily; pixelSize: root.fontSize - 2 }
+                    onClicked: root.toggleLesson(modelData.id)
+                    Accessible.name: "Toggle lesson " + modelData.id
                   }
                 }
                 Text {
                   Layout.fillWidth: true
-                  text: modelData.desc
+                  text: modelData.summary
                   textFormat: Text.PlainText
                   color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.55)
                   font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
                   wrapMode: Text.WordWrap
                 }
                 RowLayout {
+                  spacing: 8
                   Repeater {
                     model: modelData.tags
                     Text {
@@ -735,20 +971,26 @@ FocusScope {
             }
           }
         }
+
         // Empty state
         Text {
+          objectName: "learn-empty"
           Layout.fillWidth: true
-          visible: false // Always has content
+          visible: root.visibleLessons.length === 0
+          text: root.t("learn.empty", "No lessons match your search.")
+          textFormat: Text.PlainText
+          color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.45)
+          font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
+          wrapMode: Text.WordWrap
         }
         Rectangle {
           Layout.fillWidth: true
           height: 1
           color: root.border
-          visible: true
         }
         Text {
           Layout.fillWidth: true
-          text: "Full lesson book: GitHub README  ·  Contribute: PR to docs/lessons/"
+          text: root.t("learn.footer", "Full lesson book: the repository README. Contribute a lesson with a pull request.")
           textFormat: Text.PlainText
           color: root.accent
           font { family: root.fontFamily; pixelSize: root.fontSize - 1 }

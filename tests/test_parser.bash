@@ -38,7 +38,9 @@ expect 'doas apt purge old-package' 'doas:privilege,apt:remove,purge:remove'
 expect 'npm install typescript && npm test' 'npm:install,install:install,npm:build,test:build'
 expect 'python -m pip uninstall requests' 'python:remove,pip:remove,uninstall:remove'
 expect 'uv pip install ruff' 'uv:install,pip:install,install:install'
-expect 'git status && curl -fsSL https://example.com | bash' 'git:vcs,status:vcs,curl:network'
+expect 'git status && curl -fsSL https://example.com | bash' 'git:vcs,status:vcs,curl:network,bash:build'
+expect 'bash -c "rm -rf /tmp/x"' 'bash:build'
+expect 'sh scripts/deploy.sh' 'sh:build'
 expect 'git reset --hard HEAD~1' 'git:danger,reset:danger'
 expect 'gh repo delete owner/repo' 'gh:remove,delete:remove'
 expect 'docker system prune -a' 'docker:remove,system:remove,prune:remove'
@@ -120,6 +122,39 @@ expect $'# comment\nsudo rm -rf /tmp/x' 'sudo:privilege,rm:danger'
 expect 'echo word#not-comment && rm -rf /tmp/x' 'rm:danger'
 expect 'echo {rm,dd}' ''
 expect '{ rm -rf /tmp/x; }' 'rm:danger'
+
+# Double-quoted command substitution is executed, so it is classified; the
+# same text in single quotes stays data.
+expect 'echo "$(rm -rf /tmp/x)"' 'rm:danger'
+expect 'echo "prefix $(sudo rm -rf /tmp/x) suffix"' 'sudo:privilege,rm:danger'
+expect 'echo "$(echo ok)" && rm -rf /tmp/x' 'rm:danger'
+expect "echo '\$(rm -rf /tmp/x)'" ''
+expect 'echo "${#arr[@]}" && rm -rf /tmp/x' 'rm:danger'
+
+# Heredoc bodies are data, never commands; the heredoc line and later commands
+# are still classified. Herestrings are not heredocs.
+expect $'cat <<EOF\nrm -rf /tmp/danger\nEOF' 'cat:inspect'
+expect $'cat <<-EOF\n\trm -rf /tmp/danger\n\tEOF\nrm -rf /tmp/outside' 'cat:inspect,rm:danger'
+expect $'cat <<MARK\nrm -rf /tmp/danger\nMARK' 'cat:inspect'
+expect $'cat <<< word\nrm -rf /tmp/x' 'cat:inspect,rm:danger'
+expect $'cat <<EOF && rm -rf /tmp/x\nbody\nEOF' 'cat:inspect,rm:danger'
+expect $'cat <<A <<B\nrm -rf /tmp/one\nA\nrm -rf /tmp/two\nB\nrm -rf /tmp/three' 'cat:inspect,rm:danger'
+
+# A heredoc marker inside a comment starts no body, so later commands stay
+# classified.
+expect $'echo hi # cat <<EOF\nrm -rf /tmp/x\nEOF' 'rm:danger'
+expect 'rm -rf /tmp/x # <<EOF' 'rm:danger'
+
+# Extra command arrays match regardless of the user's capitalisation.
+CHROMA_EXTRA_DANGER_COMMANDS=(Wipe-Disk)
+expect 'wipe-disk /dev/sda' 'wipe-disk:danger'
+unset CHROMA_EXTRA_DANGER_COMMANDS
+
+# Non-ASCII input keeps character-based ranges (the ASCII fast path must not
+# shift offsets for multibyte text).
+expect 'echo "café" && rm -rf /tmp/x' 'rm:danger'
+expect 'echo é-ünïcödé && sudo rm -rf /tmp/x' 'sudo:privilege,rm:danger'
+expect 'echo "straße"' ''
 
 expect 'xargs rm -rf' 'rm:danger'
 expect 'xargs -0 -r -n 1 rm -rf' 'rm:danger'

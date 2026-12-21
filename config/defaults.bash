@@ -69,7 +69,7 @@ chromarchy::validate_toggle() {
 }
 
 chromarchy::validate_config() {
-  local declaration category array_name whole
+  local declaration category array_name entry whole
   CHROMA_CONFIG_WARNINGS=()
 
   chromarchy::validate_toggle CHROMA_FZF_INTEGRATION 1
@@ -117,6 +117,15 @@ chromarchy::validate_config() {
       unset "$array_name"
       declare -ga "$array_name=()"
       chromarchy::config_warning "$array_name must be an indexed array; ignoring it"
+      continue
     fi
+    # Matching is case-insensitive, so an uppercase entry still works; warn so
+    # the user can tidy it up and keep the doctor output honest.
+    local -n chromarchy_values=$array_name
+    for entry in "${chromarchy_values[@]}"; do
+      [[ $entry == "${entry,,}" ]] ||
+        chromarchy::config_warning "$array_name entry '$entry' is not lowercase; matching stays case-insensitive"
+    done
+    unset -n chromarchy_values
   done
 }

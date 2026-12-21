@@ -1,5 +1,76 @@
 # Changelog
 
+## 0.6.0 — 2026-12-21
+
+- **Panel truth and hint persistence**: the ControlView theme hint now fires
+  only when Omarchy theme integration is actually off (`palette.source !==
+  "omarchy"`), the low-contrast hint compares against the configured
+  `palette.minimum` instead of a hardcoded 5.5, and the unreachable
+  "Bash not installed" condition was replaced with the real
+  `installed !== true` state. Dismissing a hint now persists in
+  `~/.local/state/omarchy-chroma/hints.json` (atomic, symlink-guarded) so it
+  stays hidden across sessions, and the initial panel focus walks the whole
+  action subtree instead of only the column's direct children.
+- **Learn & library is real**: lessons moved to a bundled `ui/Lessons.js` model
+  with full text, search across title/tags/summary/body, tag filters, a detail
+  view, an empty state and a "next lesson" suggestion. Completion is stored in
+  `~/.local/state/omarchy-chroma/library.json` (schema-versioned, corruption
+  tolerant) and survives plugin updates. The footer no longer points at a
+  nonexistent `docs/lessons/`.
+- **Internationalisation**: panel strings come from the official
+  `Commons.Translations` mechanism with flat `i18n/en.json` and
+  `i18n/de.json` catalogs and an English fallback; a test asserts every panel
+  lookup has a catalog entry and that both catalogs share the same keys.
+- **AI Stylist: bounded, structured, never a shell**: proposed commands are
+  parsed with `shlex` and executed as argv with a timeout, a 64 KiB combined
+  output cap and process-group kill; anything needing a shell is refused with
+  an explanation instead of being silently altered. Models can now answer with
+  a fenced JSON proposal (`kind` + `files`); Chroma validates every path
+  (inside `$HOME`, no symlink escapes), size (12 files, 64 KiB each), theme
+  `colors.toml` shape and raw contrast, prints a unified diff, keeps a backup
+  under `~/.local/state/omarchy-chroma/backups/` and only writes after an
+  explicit `y`. `CHROMA_AI_JSON=1` requests the schema from local runtimes.
+- **OpenCode JSON sessions**: `opencode run --agent plan --format json` events
+  are parsed for the session ID and reply text, so interactive follow-ups use
+  the session the run created instead of a title lookup, and `error` events are
+  surfaced. `--auto` is still never used and OpenCode replies are never executed.
+- **Runtime comfort**: `CHROMA_AI_MODEL` pins a model, `CHROMA_AI_TIMEOUT`
+  bounds model and command calls (validated), and `chroma-ai --models` lists
+  what a verified loopback runtime offers.
+- **Parser correctness**: `"$(...)"` inside double quotes is now classified
+  (it used to be a false negative), heredoc bodies are suppressed so their text
+  is not treated as commands, `CHROMA_EXTRA_*_COMMANDS` match
+  case-insensitively (with a doctor warning for non-lowercase entries), shell
+  interpreters (`bash`, `sh`, `zsh`, `fish`, …) are classified without
+  interpreting their `-c` text, and shell-wrapper `docker`/`podman` style
+  resolution is unchanged. 15 new parser fixtures plus multibyte-offset cases.
+- **Parser performance**: plain word runs are scanned in bulk instead of
+  character by character, spans are appended in the common ascending case
+  instead of rebuilding arrays, the render layer caches each resolved style
+  graphic until the style string changes, and classification runs under the C
+  locale for ASCII input only (non-ASCII keeps character-correct offsets).
+  `tests/bench_parser.bash` (via `CHROMA_BENCH=1`) measures the improvement:
+  a 400-word line drops from ~31 s to ~2 s and a 20-command line from ~3.9 s to
+  ~1.8 s for the same 20 iterations.
+- **Dependency install without executing the download**: `install.sh` still
+  downloads the pinned, checksum-verified, size-bounded ble.sh archive, but now
+  extracts it directly and activates it atomically instead of running the
+  downloaded `ble.sh --install` script. Tests assert the downloaded script is
+  never executed and that a failed checksum leaves no ble.sh build.
+- **`chroma ai`**: the Bash integration now exposes the Stylist as
+  `chroma ai [REQUEST]`, and the standalone installer ships
+  `scripts/chroma-ai-agent.py`, `scripts/chroma-ai`, `scripts/detect-local-ai.sh`
+  and `scripts/ai-stylist-prompt.md`, so the documented command works after
+  `install.sh` too.
+- **Qt 6.12 / CI hardening**: QML reaches the shell singletons through
+  `import qs.Commons as Commons` (`Commons.Color.*`, `Commons.Style.*`) instead
+  of unqualified `Color.`/`Style.`, a `tests/run.bash` grep guard fails on any
+  bare reference, `omarchy-plugin-validate` runs as a gate, ShellCheck now also
+  covers `config/config.example.bash`, `scripts/chroma-ai` and
+  `scripts/detect-local-ai.sh`, and the workflow caches the pinned ble.sh and
+  Omarchy downloads, runs a Bash 4.4-class Arch container pass and a parser
+  benchmark budget.
+
 ## 0.5.2 — 2026-12-20
 
 - **AI Stylist — OpenCode support with explicit consent**: when `opencode` is
@@ -63,26 +134,6 @@
 - **Backend**: Added "ai" action support; launches AI Stylist terminal via chroma-control
 - **Manifest**: Updated name to "Omarchy Chroma Studio", displayName "Chroma Studio", version 0.5.0
 - **Test fix**: test_theme.bash now sets XDG_STATE_HOME for proper temp directory isolation
-
-## Unreleased
-
-- Recognize Git force-push short options, option clusters and forced refspecs;
-  keep option values and ordinary pushes out of the danger category.
-- Preserve parameter expansions as words and resume classification after
-  multiline comments. Highlight commands behind xargs and find exec actions.
-- Distinguish nested Docker/Podman removal, boolean systemctl/Flatpak user
-  options, pacman searches/cache cleanup and npm ci.
-- Parse combined sudo options without losing the command or query semantics.
-- Limit Python pip recognition to module invocation, keep uv pip spans in the
-  actual action category, and distinguish Git/GitHub action words from data
-  such as branches or repositories named `delete`.
-- Preserve .bashrc backup bytes, including non-UTF-8 and CRLF, and point loader
-  recovery messages to the source-folder setup command.
-- Reconcile Marketplace documentation with the September 29 listing decision
-  for `7b04ed1`; native-device acceptance remains open. Separate general
-  troubleshooting from the Starship note and label historical review material.
-- Pin CI to Ubuntu 24.04, test pull requests and main pushes without duplicate
-  feature-branch push runs, cache the pinned ttfx build, and enforce Ruff.
 
 ## Marketplace listing — 2026-09-29
 

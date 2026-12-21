@@ -16,11 +16,13 @@ temp_dir=
 stage_dir=
 bashrc_temp=
 backup_dir=
+blesh_backup=
 
 cleanup() {
   [[ ! ${temp_dir:-} || ! -d $temp_dir ]] || rm -rf -- "$temp_dir"
   [[ ! ${stage_dir:-} || ! -d $stage_dir ]] || rm -rf -- "$stage_dir"
   [[ ! ${bashrc_temp:-} || ! -e $bashrc_temp ]] || rm -f -- "$bashrc_temp"
+  [[ ! ${blesh_backup:-} || ! -d $blesh_backup ]] || rm -rf -- "$blesh_backup"
   if [[ ${backup_dir:-} && -e $backup_dir/omarchy-chroma ]]; then
     printf 'Omarchy Chroma: previous installation preserved at %s\n' \
       "$backup_dir/omarchy-chroma" >&2
@@ -131,6 +133,10 @@ for required_file in \
   lib/parser.bash \
   lib/layer.bash \
   lib/theme.bash \
+  scripts/chroma-ai-agent.py \
+  scripts/chroma-ai \
+  scripts/detect-local-ai.sh \
+  scripts/ai-stylist-prompt.md \
   uninstall.sh; do
   [[ -r $source_dir/$required_file ]] ||
     die "invalid source directory (missing $required_file): $source_dir"
@@ -141,12 +147,16 @@ done
 mkdir -p -- "$data_home"
 stage_dir=$(mktemp -d "$data_home/.omarchy-chroma-stage.XXXXXXXX")
 staged_install=$stage_dir/omarchy-chroma
-mkdir -p -- "$staged_install/config" "$staged_install/lib" "$config_home/omarchy-chroma"
+mkdir -p -- "$staged_install/config" "$staged_install/lib" "$staged_install/scripts" "$config_home/omarchy-chroma"
 install -m 0644 "$source_dir/chromarchy.bash" "$staged_install/chromarchy.bash"
 install -m 0644 "$source_dir/config/defaults.bash" "$staged_install/config/defaults.bash"
 install -m 0644 "$source_dir/lib/parser.bash" "$staged_install/lib/parser.bash"
 install -m 0644 "$source_dir/lib/layer.bash" "$staged_install/lib/layer.bash"
 install -m 0644 "$source_dir/lib/theme.bash" "$staged_install/lib/theme.bash"
+install -m 0644 "$source_dir/scripts/chroma-ai-agent.py" "$staged_install/scripts/chroma-ai-agent.py"
+install -m 0644 "$source_dir/scripts/ai-stylist-prompt.md" "$staged_install/scripts/ai-stylist-prompt.md"
+install -m 0755 "$source_dir/scripts/chroma-ai" "$staged_install/scripts/chroma-ai"
+install -m 0755 "$source_dir/scripts/detect-local-ai.sh" "$staged_install/scripts/detect-local-ai.sh"
 install -m 0755 "$source_dir/uninstall.sh" "$staged_install/uninstall.sh"
 
 if [[ ! -e $config_home/omarchy-chroma/config.bash ]]; then
@@ -174,7 +184,32 @@ if [[ ${CHROMA_INSTALL_BLESH:-1} != 0 ]] && ! blesh_available; then
     die 'ble.sh checksum verification failed'
   mkdir -p -- "$temp_dir/blesh"
   tar --no-same-owner -xJf "$temp_dir/blesh.tar.xz" -C "$temp_dir/blesh" --strip-components=1
-  bash "$temp_dir/blesh/ble.sh" --install "$data_home"
+  [[ -f $temp_dir/blesh/ble.sh && ! -L $temp_dir/blesh/ble.sh ]] ||
+    die 'ble.sh archive did not contain a regular ble.sh'
+  # Install the verified, pinned archive by extracting it directly. The
+  # upstream `ble.sh --install` for a nightly release only copies this same
+  # extracted tree to $XDG_DATA_HOME/blesh, so there is no need to execute a
+  # downloaded script. The staged tree is validated, then activated atomically
+  # beside the destination, keeping any previous build until the move succeeds.
+  mkdir -p -- "$data_home"
+  blesh_target=$data_home/blesh
+  if [[ -e $blesh_target || -L $blesh_target ]]; then
+    blesh_backup=$(mktemp -d "$data_home/.blesh-backup.XXXXXXXX")
+    mv -- "$blesh_target" "$blesh_backup/blesh" ||
+      die 'could not stage the previous ble.sh build aside'
+  fi
+  if ! mv -- "$temp_dir/blesh" "$blesh_target"; then
+    if [[ ${blesh_backup:-} && -e $blesh_backup/blesh ]]; then
+      if ! mv -- "$blesh_backup/blesh" "$blesh_target" 2>/dev/null; then
+        # Keep the previous build where it is rather than deleting it in cleanup.
+        printf 'Omarchy Chroma: previous ble.sh build kept at %s\n' "$blesh_backup/blesh" >&2
+        blesh_backup=
+      fi
+    fi
+    die 'could not activate the staged ble.sh build'
+  fi
+  [[ ! ${blesh_backup:-} || ! -d $blesh_backup ]] || rm -rf -- "$blesh_backup"
+  blesh_backup=
 fi
 
 if ! blesh_available; then
