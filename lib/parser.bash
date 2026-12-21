@@ -976,7 +976,7 @@ chromarchy::heredoc_delims() {
     elif [[ $ch == $'\\' ]]; then
       ((i+=2))
       continue
-    elif [[ $ch == '#' ]] && ((i == 0 || ${line:i-1:1} == [[:space:]])); then
+    elif [[ $ch == '#' && ( $i == 0 || ${line:i-1:1} == [[:space:]] ) ]]; then
       break
     elif [[ $ch == '<' && ${line:i+1:1} == '<' ]]; then
       if [[ ${line:i+2:1} == '<' ]]; then
@@ -1107,6 +1107,7 @@ chromarchy::classify_nested() {
 # command in place. Single-quoted text is data and is left untouched.
 chromarchy::classify_substitutions() {
   local text=$1 i pos seg_len seg j quote ch start inner
+  # shellcheck disable=SC2016 # a literal $(, not an expansion
   [[ $text == *'$('* ]] || return 0
   local -a texts=() offsets=()
   for i in "${!CHROMA_TOKEN_KIND[@]}"; do
@@ -1114,6 +1115,7 @@ chromarchy::classify_substitutions() {
     pos=${CHROMA_TOKEN_START[i]}
     seg_len=$((CHROMA_TOKEN_END[i] - pos))
     seg=${text:pos:seg_len}
+    # shellcheck disable=SC2016 # a literal $(, not an expansion
     [[ $seg == *'$('* ]] || continue
     quote=
     j=0

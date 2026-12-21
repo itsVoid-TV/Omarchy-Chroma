@@ -140,6 +140,11 @@ expect $'cat <<< word\nrm -rf /tmp/x' 'cat:inspect,rm:danger'
 expect $'cat <<EOF && rm -rf /tmp/x\nbody\nEOF' 'cat:inspect,rm:danger'
 expect $'cat <<A <<B\nrm -rf /tmp/one\nA\nrm -rf /tmp/two\nB\nrm -rf /tmp/three' 'cat:inspect,rm:danger'
 
+# A heredoc marker inside a comment starts no body, so later commands stay
+# classified.
+expect $'echo hi # cat <<EOF\nrm -rf /tmp/x\nEOF' 'rm:danger'
+expect 'rm -rf /tmp/x # <<EOF' 'rm:danger'
+
 # Extra command arrays match regardless of the user's capitalisation.
 CHROMA_EXTRA_DANGER_COMMANDS=(Wipe-Disk)
 expect 'wipe-disk /dev/sda' 'wipe-disk:danger'

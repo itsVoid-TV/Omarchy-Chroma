@@ -20,7 +20,8 @@ declare -gA CHROMA_STYLE_CACHE_G=()
 # render, and styles only change when the theme is re-applied. Cache the result
 # per category and invalidate it as soon as the style string differs.
 function chromarchy::layer_style_g {
-  local category=$1 style=${CHROMA_STYLES[$1]}
+  # `ret` is set by ble/color/gspec2g below, not assigned here.
+  local category=$1 style=${CHROMA_STYLES[$1]} ret
   if [[ -n $style && ${CHROMA_STYLE_CACHE_STYLE[$category]:-} == "$style" ]]; then
     _chromarchy_style_g=${CHROMA_STYLE_CACHE_G[$category]}
     return 0
