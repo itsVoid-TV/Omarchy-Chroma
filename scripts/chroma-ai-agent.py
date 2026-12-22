@@ -546,14 +546,25 @@ def apply_proposal(files):
         return
     runtime = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local/state"))
     backup_dir = runtime / "omarchy-chroma" / "backups" / f"proposal-{time.time_ns()}"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    home = Path.home().resolve()
+    # Every target gets a backup that mirrors its path under $HOME, so
+    # same-named files in different directories can never clobber each other.
+    seen = set()
     for target, content in files:
         try:
             if target.is_symlink():
                 print(f"Refused: {target} is a symlink.")
                 continue
-            backup_dir.mkdir(parents=True, exist_ok=True)
-            if target.is_file():
-                shutil.copy2(target, backup_dir / target.name)
+            if target not in seen and target.is_file():
+                try:
+                    relative = target.relative_to(home)
+                except ValueError:
+                    relative = Path(target.name)
+                destination = backup_dir / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(target, destination)
+            seen.add(target)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content, encoding="utf-8")
             print(f"Wrote {target}")
