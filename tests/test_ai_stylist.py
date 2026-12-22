@@ -714,10 +714,28 @@ class ProposalTests(unittest.TestCase):
                 patch("sys.stdout", io.StringIO()) as output:
             agent.apply_proposal(files)
         self.assertEqual(target.read_text(), "new\n")
-        backups = list((self.base / "state/omarchy-chroma/backups").glob("proposal-*/*"))
-        self.assertEqual([b.read_text() for b in backups], ["old\n"])
+        backups = list((self.base / "state/omarchy-chroma/backups").glob("proposal-*"))
+        self.assertEqual(len(backups), 1)
+        saved = backups[0] / target.relative_to(self.home)
+        self.assertEqual(saved.read_text(), "old\n")
         self.assertIn("-old", output.getvalue())
         self.assertIn("+new", output.getvalue())
+
+    def test_apply_proposal_backs_up_same_named_files_separately(self):
+        first = self.home / "a/colors.toml"
+        second = self.home / "b/colors.toml"
+        first.parent.mkdir(parents=True)
+        second.parent.mkdir(parents=True)
+        first.write_text("A\n")
+        second.write_text("B\n")
+        with patch.object(builtins, "input", return_value="y"), \
+                patch("sys.stdout", io.StringIO()):
+            agent.apply_proposal([(first, "new-a\n"), (second, "new-b\n")])
+        self.assertEqual(first.read_text(), "new-a\n")
+        self.assertEqual(second.read_text(), "new-b\n")
+        backup_dir = next((self.base / "state/omarchy-chroma/backups").glob("proposal-*"))
+        self.assertEqual((backup_dir / "a/colors.toml").read_text(), "A\n")
+        self.assertEqual((backup_dir / "b/colors.toml").read_text(), "B\n")
 
     def test_apply_proposal_creates_new_files(self):
         target = self.home / ".config/omarchy/themes/new/theme.name"
