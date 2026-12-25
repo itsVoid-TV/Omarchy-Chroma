@@ -38,6 +38,17 @@ FocusScope {
   property string learnQuery: ""
   property string learnTag: ""
   property string activeLessonId: ""
+  // Learn scroll state. learnListScrollY is -1 when the lesson was not opened
+  // from a visible list (for example via a BTW hint); closing then brings the
+  // library heading/first card into view instead of the dashboard.
+  property real learnListScrollY: -1
+  property real pendingRestoreY: 0
+  // Programmatic scroll intent across layout passes: "lesson" reveals the
+  // open lesson detail, "restore" restores the list scroll position, and
+  // "learn" brings the library into view. Cleared when the lesson closes or,
+  // for list/learn targets, once the layout has settled.
+  property string scrollIntent: ""
+  property int scrollIntentGen: 0
   readonly property var paletteInfo: snapshot.palette || ({})
   readonly property var dismissedHints: (root.snapshot && root.snapshot.dismissedHints) || []
   readonly property var completedLessons: (root.snapshot && root.snapshot.completedLessons) || []
@@ -70,12 +81,74 @@ FocusScope {
     return Lessons.isComplete(lessonId, root.completedLessons);
   }
 
-  function openLesson(lessonId) {
+  function openLesson(lessonId, fromList) {
+    if (!Lessons.byId(lessonId)) return;
+    if (root.activeLessonId === "") {
+      if (fromList === undefined)
+        fromList = root.showLearn && root.activeLesson === null;
+      var flick = scroll.contentItem;
+      root.learnListScrollY = (fromList && flick) ? flick.contentY : -1;
+    }
     root.activeLessonId = lessonId;
+    root.scrollIntent = "lesson";
+    root.scheduleScroll();
+  }
+
+  // The detail view lives above the list inside one long ScrollView. New
+  // geometry is only final after the ColumnLayout has been polished, so the
+  // scroll is re-applied whenever content height/y changes (the generation
+  // guard drops stale callLater passes). Keeping the "lesson" intent active
+  // while the detail is open also compensates for a hint card above it being
+  // added or removed after a snapshot refresh.
+  function scheduleScroll() {
+    if (root.scrollIntent === "") return;
+    var gen = ++root.scrollIntentGen;
+    Qt.callLater(function() {
+      if (gen !== root.scrollIntentGen) return;
+      var intent = root.scrollIntent;
+      if (intent === "") return;
+      var flick = scroll.contentItem;
+      if (!flick) return;
+      var content = flick.contentItem || flick;
+      var maxY = Math.max(0, flick.contentHeight - flick.height);
+      var targetY = 0;
+      if (intent === "lesson") {
+        if (!root.activeLesson) return;
+        var top = lessonDetail.mapToItem(content, 0, 0).y;
+        targetY = Math.min(Math.max(0, top - 12), maxY);
+      } else if (intent === "restore") {
+        targetY = Math.min(Math.max(0, root.pendingRestoreY), maxY);
+      } else if (intent === "learn") {
+        if (!root.showLearn || root.activeLesson) return;
+        var learnTop = learnSection.mapToItem(content, 0, 0).y;
+        targetY = Math.min(Math.max(0, learnTop - 12), maxY);
+      } else {
+        return;
+      }
+      flick.contentY = targetY;
+      if (intent !== "lesson") scrollSettle.restart();
+    });
+  }
+
+  function handleContentLayoutChanged() {
+    if (root.scrollIntent !== "") root.scheduleScroll();
   }
 
   function closeLesson() {
+    var restoreY = root.learnListScrollY;
     root.activeLessonId = "";
+    root.learnListScrollY = -1;
+    root.scrollIntent = restoreY >= 0 ? "restore" : "learn";
+    root.pendingRestoreY = Math.max(0, restoreY);
+    root.scheduleScroll();
+  }
+
+  function closeLearn() {
+    root.activeLessonId = "";
+    root.learnListScrollY = -1;
+    root.scrollIntent = "";
+    root.scrollIntentGen++;
+    root.showLearn = false;
   }
 
   function toggleLesson(lessonId) {
@@ -89,6 +162,13 @@ FocusScope {
 
   onSnapshotChanged: {
     root.maybeShowBtwHint();
+  }
+
+  onActiveLessonIdChanged: {
+    if (root.activeLesson === null && root.scrollIntent === "lesson") {
+      root.scrollIntent = "";
+      root.scrollIntentGen++;
+    }
   }
 
   function maybeShowBtwHint() {
@@ -216,9 +296,14 @@ FocusScope {
   function doBtwAction() {
     if (!root.btwHint) return;
     var action = root.btwHint.action;
+    var lessonId = root.btwHint.lesson;
     root.dismissBtwHint();
     if (action === "setup") root.beginSetup();
-    else if (action === "learn") { root.showLearn = true; root.showLegend = false; }
+    else if (action === "learn") {
+      root.showLearn = true;
+      root.showLegend = false;
+      if (lessonId) root.openLesson(lessonId, false);
+    }
     else root.choose(action);
   }
 
@@ -255,7 +340,7 @@ FocusScope {
     }
     else if (root.showLegend) root.showLegend = false;
     else if (root.activeLessonId !== "") root.closeLesson();
-    else if (root.showLearn) root.showLearn = false;
+    else if (root.showLearn) root.closeLearn();
     else if (root.showBtw) root.dismissBtwHint();
     else root.closeRequested();
     event.accepted = true;
@@ -287,8 +372,21 @@ FocusScope {
     return null;
   }
 
+  Timer {
+    id: scrollSettle
+    interval: 120
+    repeat: false
+    onTriggered: {
+      if (root.scrollIntent !== "" && root.scrollIntent !== "lesson") {
+        root.scrollIntent = "";
+        root.scrollIntentGen++;
+      }
+    }
+  }
+
   ScrollView {
     id: scroll
+    objectName: "scroll"
     anchors.fill: parent
     clip: true
     contentWidth: availableWidth
@@ -303,6 +401,7 @@ FocusScope {
       Layout.rightMargin: 16
       Layout.topMargin: 16
       Layout.bottomMargin: 16
+      onHeightChanged: root.handleContentLayoutChanged()
 
       // Header
       RowLayout {
@@ -487,6 +586,7 @@ FocusScope {
               wrapMode: Text.WordWrap
             }
             ActionButton {
+              objectName: "hint-dismiss"
               text: root.t("hint.dismiss", "Dismiss")
               Layout.preferredHeight: 32
               font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
@@ -504,6 +604,7 @@ FocusScope {
             wrapMode: Text.WordWrap
           }
           ActionButton {
+            objectName: "hint-action"
             Layout.alignment: Qt.AlignLeft
             Layout.preferredHeight: 32
             text: root.btwHint
@@ -741,6 +842,8 @@ FocusScope {
 
       // Learn / Library
       ColumnLayout {
+        id: learnSection
+        objectName: "learn-section"
         Layout.fillWidth: true
         visible: root.showLearn
         spacing: 10
@@ -761,7 +864,7 @@ FocusScope {
             Layout.minimumWidth: 80
             font { family: root.fontFamily; pixelSize: root.fontSize - 1 }
             ink: root.ink; surface: root.surface; accent: root.accent
-            onClicked: { root.activeLessonId = ""; root.showLearn = false; }
+            onClicked: root.closeLearn()
             Accessible.name: "Close library"
           }
         }
@@ -799,7 +902,7 @@ FocusScope {
         Text {
           objectName: "learn-next"
           Layout.fillWidth: true
-          visible: Lessons.nextIncomplete(root.completedLessons) !== null
+          visible: root.activeLesson === null && Lessons.nextIncomplete(root.completedLessons) !== null
           text: Lessons.nextIncomplete(root.completedLessons) !== null
                 ? root.fill(root.t("learn.next", "Next up: %1"),
                             [Lessons.nextIncomplete(root.completedLessons).id + " " +
@@ -813,9 +916,12 @@ FocusScope {
 
         // Single-lesson detail view
         Rectangle {
+          id: lessonDetail
+          objectName: "lesson-detail"
           Layout.fillWidth: true
           visible: root.activeLesson !== null
           implicitHeight: detailColumn.implicitHeight + 24
+          onYChanged: if (root.scrollIntent === "lesson") root.scheduleScroll()
           radius: 8
           color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.07)
           border { color: root.border; width: 1 }
@@ -873,6 +979,7 @@ FocusScope {
           id: learnSearch
           objectName: "learn-search"
           Layout.fillWidth: true
+          visible: root.activeLesson === null
           placeholderText: root.t("learn.search", "Search lessons, tags or text")
           selectByMouse: true
           color: root.ink
@@ -887,6 +994,7 @@ FocusScope {
         }
         Flow {
           Layout.fillWidth: true
+          visible: root.activeLesson === null
           spacing: 6
           Repeater {
             model: [""].concat(root.lessonTags)
@@ -906,6 +1014,7 @@ FocusScope {
         // Lesson cards
         ColumnLayout {
           Layout.fillWidth: true
+          visible: root.activeLesson === null
           spacing: 8
           Repeater {
             model: root.visibleLessons
@@ -976,7 +1085,7 @@ FocusScope {
         Text {
           objectName: "learn-empty"
           Layout.fillWidth: true
-          visible: root.visibleLessons.length === 0
+          visible: root.activeLesson === null && root.visibleLessons.length === 0
           text: root.t("learn.empty", "No lessons match your search.")
           textFormat: Text.PlainText
           color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.45)

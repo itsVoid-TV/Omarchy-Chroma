@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Learn & library detail view**: opening a lesson from the scrolled lesson
+  list now hides the list controls/cards, scrolls the detail card into the
+  viewport, and restores the previous list scroll position on **Back to list**.
+  The hint action **Open lesson L02** now opens that exact lesson instead of
+  only switching to the Learn tab. Regression tests cover both paths, and the
+  README screenshots now show the updated 0.6.0 dashboard plus the lesson list
+  and lesson detail views from this fix.
+
 ## 0.6.0 — 2026-12-21
 
 - **Panel truth and hint persistence**: the ControlView theme hint now fires

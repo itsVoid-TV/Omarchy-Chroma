@@ -41,6 +41,9 @@ Rectangle {
       view.output = "";
       view.learnQuery = "";
       view.learnTag = "";
+      view.scrollIntent = "";
+      view.learnListScrollY = -1;
+      view.pendingRestoreY = 0;
       view.activeLessonId = "";
       view.panelFocused = false;
       requestSpy.clear();
@@ -49,6 +52,51 @@ Rectangle {
       resetSpy.clear();
       closeSpy.clear();
       wait(20);
+      var initScroll = findChild(view, "scroll");
+      verify(initScroll && initScroll.contentItem);
+      initScroll.contentItem.contentY = 0;
+      wait(20);
+    }
+
+    function assertFullyInView(item, label) {
+      verify(item, label + ": item exists");
+      verify(item.visible, label + ": item is visible");
+      var top = item.mapToItem(view, 0, 0).y;
+      var bottom = top + item.height;
+      verify(top >= -0.5, label + ": top " + top + " must be inside viewport");
+      verify(bottom <= view.height + 0.5,
+             label + ": bottom " + bottom + " must be inside viewport height " + view.height);
+    }
+
+    function revealSettled() {
+      var scroll = findChild(view, "scroll");
+      if (!scroll || !scroll.contentItem) return false;
+      var flick = scroll.contentItem;
+      var detail = findChild(view, "lesson-detail");
+      if (!detail || !detail.visible) return false;
+      var top = detail.mapToItem(view, 0, 0).y;
+      if (top < -0.5 || top + detail.height > view.height + 0.5) return false;
+      var content = flick.contentItem || flick;
+      var detailTop = detail.mapToItem(content, 0, 0).y;
+      var maxY = Math.max(0, flick.contentHeight - flick.height);
+      var expectedY = Math.min(Math.max(0, detailTop - 12), maxY);
+      return Math.abs(flick.contentY - expectedY) <= 2;
+    }
+
+    function assertRevealTarget() {
+      var scroll = findChild(view, "scroll");
+      verify(scroll && scroll.contentItem);
+      var flick = scroll.contentItem;
+      var detail = findChild(view, "lesson-detail");
+      verify(detail && detail.visible);
+      var content = flick.contentItem || flick;
+      var detailTop = detail.mapToItem(content, 0, 0).y;
+      var maxY = Math.max(0, flick.contentHeight - flick.height);
+      var expectedY = Math.min(Math.max(0, detailTop - 12), maxY);
+      verify(Math.abs(flick.contentY - expectedY) <= 2,
+             "reveal contentY " + flick.contentY + " expected " + expectedY
+             + " (contentHeight " + flick.contentHeight + ", maxY " + maxY
+             + ", detailTop " + detailTop + ")");
     }
 
     function test_dashboard_setup_opens_terminal_without_bash_consent() {
@@ -330,6 +378,121 @@ Rectangle {
       wait(20);
       compare(view.learnTag, "");
       compare(view.visibleLessons.length, 7);
+    }
+
+    function test_opening_lesson_from_scrolled_list_reveals_detail() {
+      view.showLearn = true;
+      wait(20);
+      var scroll = findChild(view, "scroll");
+      verify(scroll);
+      var flick = scroll.contentItem;
+      // Scroll down like a reader looking at the lower lesson cards.
+      flick.contentY = flick.contentHeight - scroll.height;
+      wait(20);
+      var open = findChild(view, "lesson-open-L07");
+      verify(open);
+      verify(open.visible);
+      var cardY = open.mapToItem(view, 0, 0).y;
+      verify(cardY >= 0 && cardY < view.height);
+      var listY = flick.contentY;
+      verify(listY > 0);
+
+      mouseClick(open);
+      wait(20);
+      compare(view.activeLessonId, "L07");
+      tryVerify(revealSettled, 500, "L07 detail fully revealed after list layout");
+      var detail = findChild(view, "lesson-detail");
+      assertFullyInView(detail, "L07 detail");
+      assertRevealTarget();
+      verify(!findChild(view, "learn-search").visible);
+      verify(!findChild(view, "lesson-open-L01").visible);
+
+      findChild(view, "lesson-detail-back").clicked();
+      tryVerify(function() {
+        return view.activeLessonId === "" && Math.abs(flick.contentY - listY) <= 2;
+      }, 500, "list scroll position restored");
+      verify(findChild(view, "lesson-detail-back").visible === false);
+      compare(view.activeLessonId, "");
+      verify(findChild(view, "learn-search").visible);
+      verify(Math.abs(flick.contentY - listY) <= 2,
+             "list scroll restored " + flick.contentY + " vs " + listY);
+      verify(findChild(view, "lesson-open-L07").visible);
+    }
+
+    function test_hint_open_lesson_opens_requested_lesson() {
+      view.showBtw = false;
+      view.btwHint = null;
+      view.snapshot = {state: "enabled", installed: true, paused: false,
+        blePath: "/home/example/.local/share/blesh/ble.sh",
+        palette: {source: "omarchy", name: "Custom", worst: "5.000", minimum: "5.5"}};
+      wait(20);
+      verify(view.showBtw);
+      compare(view.btwHint.lesson, "L02");
+      var hintAction = findChild(view, "hint-action");
+      verify(hintAction);
+      verify(hintAction.visible);
+      verify(hintAction.text.indexOf("L02") >= 0);
+      mouseClick(hintAction);
+      wait(20);
+      compare(view.showLearn, true);
+      compare(view.activeLessonId, "L02");
+      tryVerify(revealSettled, 500, "L02 detail fully revealed after hint click");
+      var detail = findChild(view, "lesson-detail");
+      assertFullyInView(detail, "L02 detail");
+      assertRevealTarget();
+      verify(!findChild(view, "learn-search").visible);
+
+      // Back from a hint-opened lesson must land on the library, not on the
+      // dashboard top above the learn section.
+      var back = findChild(view, "lesson-detail-back");
+      assertFullyInView(back, "back button");
+      mouseClick(back);
+      tryVerify(function() {
+        return view.activeLessonId === "" && findChild(view, "lesson-open-L01").visible;
+      }, 500, "library restored after closing hint lesson");
+      verify(view.showLearn);
+      assertFullyInView(findChild(view, "learn-search"), "learn search");
+      assertFullyInView(findChild(view, "lesson-open-L01"), "first lesson card");
+    }
+
+    function test_late_hint_card_does_not_cover_open_lesson() {
+      view.showBtw = false;
+      view.btwHint = null;
+      view.snapshot = {state: "enabled", installed: true, paused: false,
+        blePath: "/home/example/.local/share/blesh/ble.sh",
+        palette: {source: "omarchy", name: "Custom", worst: "5.000", minimum: "5.5"}};
+      wait(20);
+      mouseClick(findChild(view, "hint-action"));
+      wait(20);
+      tryVerify(revealSettled, 500, "L02 detail revealed before late hint");
+      // Simulate a later snapshot refresh inserting another hint card above the
+      // open detail (a height change above the lesson detail).
+      view.btwHint = {title: "Another hint",
+        body: "This card appears above the lesson after a snapshot refresh.",
+        lesson: "L01", action: "learn", key: "late-hint"};
+      view.showBtw = true;
+      wait(20);
+      tryVerify(revealSettled, 500, "L02 detail still fully visible after late hint card");
+      assertFullyInView(findChild(view, "lesson-detail"), "L02 detail after late hint");
+      assertRevealTarget();
+    }
+
+    function test_learn_close_clears_open_lesson_and_pending_reveal() {
+      view.showLearn = true;
+      wait(20);
+      findChild(view, "lesson-open-L01").clicked();
+      compare(view.activeLessonId, "L01");
+      // Close immediately: the pending reveal must not fire or resurrect
+      // the detail view after the library is closed.
+      findChild(view, "learn-close").clicked();
+      compare(view.activeLessonId, "");
+      compare(view.showLearn, false);
+      compare(view.scrollIntent, "");
+      // Reopening the library must show the list, not a resurrected detail.
+      view.showLearn = true;
+      wait(20);
+      verify(findChild(view, "learn-search").visible);
+      verify(!findChild(view, "lesson-detail").visible);
     }
 
     function test_library_progress_reflects_snapshot_and_emits_signals() {
