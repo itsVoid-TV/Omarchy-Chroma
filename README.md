@@ -59,15 +59,25 @@ Click the **Chroma icon** in your bar → **Set up in terminal** → follow the 
 *Managed foregrounds meet 5.5:1; ble.sh syntax (URLs, etc.) uses its own styles.*
 </details>
 
-### Control Panel (Qt, dark sample data)
+### Control Panel (Qt ControlView, Catppuccin Mocha snapshot)
 
 ![Dashboard Dark](docs/images/dashboard-dark-preview.png)
 
-*Also available: [Light](docs/images/dashboard-light-preview.png) · [First Run](docs/images/dashboard-first-run-preview.png)*
+*Also available: [Light](docs/images/dashboard-light-preview.png) · [First Run](docs/images/dashboard-first-run-preview.png) — the dark panel and Learn views below use the installed 0.6.0 Catppuccin Mocha snapshot in an isolated Qt test host; Light/First Run are fixture renders. Provenance: [docs/images/README.md](docs/images/README.md).*
 
-### Native Omarchy Desktop — *to be added*
+### Learn & library
 
-![Placeholder](docs/images/dashboard-placeholder.svg)
+Search across titles, tags, summaries and lesson bodies; filter by tag; see the next lesson at a glance. Progress and dismissed hints persist locally.
+
+![Learn & Library](docs/images/learn-library-preview.png)
+
+Opening a lesson from anywhere in the scrolled list reveals the full detail view, and **Back to list** restores your previous scroll position.
+
+![Lesson Detail](docs/images/learn-lesson-preview.png)
+
+### Native Omarchy Desktop
+
+The ControlView renders above run in an isolated Qt 6 test host with the installed Catppuccin Mocha snapshot (dark, Learn list and lesson detail) or with 0.6.0 fixture data (Light, First Run), so none of them are native Omarchy desktop captures. A privacy-safe native Omarchy desktop capture is still tracked in [docs/images/README.md](docs/images/README.md).
 
 ---
 

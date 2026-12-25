@@ -20,14 +20,20 @@ remains open.
 ## Verification status — 0.6.0
 
 The verify request [#18982](https://github.com/omacom/omarchy-plugin-marketplace/issues/18982)
-targets the merged 0.6.0 commit `47ff72554b9159c226a02bd90d7f66d57480aa07`.
-The automated security baseline ran at `2026-12-21T19:24:22Z` with **no
-findings** — the earlier `curl-pipe-shell` item is resolved by extracting the
-pinned, checksum-verified ble.sh archive directly instead of executing the
-downloaded script — and the update validation reported Quattro compatibility at
-the same commit. What remains is the marketplace maintainer step
-(`approved-and-verified`); the published snapshot stays at its previous commit
-until then.
+was retargeted to the merged `main` commit
+`898adf13c08818e709c2a6b8ff2ee5d1270cda01` (0.6.0 plus the #13 backup-path
+fix). The automated security baseline reported **no findings** and the update
+validation reported Quattro compatibility at that commit. A marketplace
+maintainer then applied `approved-and-verified`; the bot confirmed the
+publication on `2026-12-23T11:54:18Z` and closed the request as completed:
+
+> Updated and verified **Omarchy Chroma Studio**: https://omarchyplugins.com/plugin.html?id=io.github.itsvoid-tv.command-chroma
+>
+> Verification method: `maintainer-reviewed`. Verification applies only to the exact marketplace snapshot and is not a security audit.
+
+Verification is bound to that exact snapshot. The follow-up lessons fix
+needs its own verify request after it is merged, because a newer upstream
+commit does not inherit the snapshot's verification.
 
 The listing keeps its `manual-setup` note, and that stays true for the reason
 below: `omarchy plugin add` installs and enables the *widget* through the
